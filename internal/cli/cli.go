@@ -26,6 +26,13 @@ func Run(args []string) int {
 		rest = args[1:]
 	}
 	switch cmd {
+	case "-s", "start", "serve", "restart", "version", "-v", "--version", "doctor", "-c", "check":
+		// Commands that run or report on winc: say so if the binary is older
+		// than the source it sits in (never on update, which fixes it, nor on
+		// mcp-search, whose stdout is an MCP protocol stream).
+		warnIfStaleBinary()
+	}
+	switch cmd {
 	case "ls", "list":
 		return cmdLs()
 	case "-s", "start":

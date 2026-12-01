@@ -3,6 +3,30 @@
 All notable changes to winc.cpp, newest first. Each release is a single
 `vX.Y.Z: description` commit; tagged releases ship binaries via CI.
 
+## v1.49.2 — 2026-12-01
+
+### Added
+- **winc warns when its binary is older than the source next to it.** A clone
+  updates its source with `git pull` but runs a built binary, and the two drift
+  apart when the source moves without a rebuild: a pull or a commit made in the
+  winc folder, or a rebuild that couldn't replace a running winc. Observed the
+  day this shipped: v1.49.0 (Bypass Permissions in the Shift+Tab cycle) was
+  committed in the install folder, the binary stayed 1.48.1, and the next
+  `winc -s claude` silently ran the old code with no Bypass. Now `winc -s`,
+  `serve`, `restart`, `-v`, `doctor` and `check` compare the running version
+  with `internal/cli/version.go` in the winc folder and, when the source is
+  newer, print one line naming both versions and the fix (`winc -u`). The line
+  goes to stderr, so `winc -v`'s output is unchanged for anything that reads
+  it. A build stamped from an untagged release commit (`git describe` reads
+  "1.49.1-2-gabc1234" while the source already says 1.49.2) is matched by its
+  commit against the source's HEAD, so a fresh `winc -u` never nags. winc-jobdar
+  builds compare their `-jobdar.N` counter too. Installs without source beside
+  the binary (prebuilt downloads, the jobdar desktop's bundled winc) never see
+  it. VERIFIED with real builds against this repo's source: stamped 1.48.1
+  warned on stderr with stdout still `winc 1.48.1`; 1.49.0 and a describe
+  stamp of HEAD stayed silent; a describe stamp of another commit warned;
+  a binary with no source beside it stayed silent.
+
 ## v1.49.1 — 2026-12-01
 
 ### Fixed
