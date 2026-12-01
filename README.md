@@ -331,6 +331,9 @@ built-in one (delete it to revert). The embedded catalogue is the offline fallba
 On a **git clone**, `winc update` goes further: it `git pull`s the whole repo and
 **rebuilds the binary**, so *all* source changes land (code, embedded catalogue, fixes) —
 not just the engine and catalogue. `winc check` shows whether your source is behind origin.
+If the source in the winc folder is newer than the binary you're running (a pull or a commit
+made there without a rebuild), `winc -s`, `serve`, `restart`, `-v`, `doctor` and `check` say so
+and tell you to run `winc -u`.
 **Prebuilt installs self-update too**: `winc update` downloads the latest release binary
 for your OS/arch (sha256-verified against the release's published digests) and swaps it
 in — the next invocation runs the new build. It also re-applies the PATH entry (bash/zsh/
