@@ -71,7 +71,7 @@ winc -s claude ornith-9b     # launch Claude Code on it (sandboxed)
 | `winc -d <repo> <file>` | Download any GGUF from HuggingFace |
 | `winc -r <model> [-y]` | Delete a downloaded model |
 | `winc -s` | Start the **last used** agent on the **last used** model (every successful agent start updates the defaults) |
-| `winc -s claude <model>` | Start Claude Code on a local model (sandboxed instance) |
+| `winc -s claude <model> [-- <flags>]` | Start Claude Code on a local model (sandboxed instance); flags after `--` go to Claude Code as-is. Bypass Permissions is in the Shift+Tab cycle by default (`[claude] permission_mode`, see [Running alongside cloud Claude Code](#running-alongside-cloud-claude-code)) |
 | `winc -s opencode <model>` | Start OpenCode |
 | `winc -s openclaw <model>` | Start OpenClaw on the model: winc writes the `winc` provider + sets OpenClaw's default model to `winc/<model>` for the session (restored on exit); its gateway must be running (`openclaw gateway run`) |
 | `winc -s cli <model>` | Raw llama.cpp chat (doesn't change the defaults) |
@@ -146,6 +146,9 @@ haiku     = "qwen3.5-0.8b"  # the "haiku" worker model (default subagent / resea
 parallel  = 4               # concurrent slots on the haiku/mid workers (halved on <=16GB RAM)
 worker_tools = ["mcp__winc__web_search","WebFetch","Read","Grep","Glob"]          # tools the 0.8B/2B may use
 sonnet_tools = ["mcp__winc__web_search","WebFetch","Read","Grep","Glob","Write"]  # 4B also gets Write; ["all"]=no strip
+
+[claude]
+permission_mode = "allow_bypass"  # allow_bypass (Bypass Permissions in Shift+Tab) | bypass (start in it) | default
 
 [search]                    # web search for the local agent (winc serves it as the MCP tool mcp__winc__web_search)
 provider      = "auto"      # auto | brave | searxng | duckduckgo | off  (auto: Brave if keyed, else SearXNG if set, else DuckDuckGo)
@@ -640,6 +643,22 @@ instance never touches your logged-in cloud Claude Code. Use Opus in one termina
 local model in another. The Claude Code **binary** is shared (there is one install per
 machine, and `winc install claude` is that same official install); only the configuration,
 login and permissions are separate.
+
+**Bypass Permissions.** Claude Code only offers Bypass Permissions mode (every action runs
+with no approval prompt) when it's started with a dangerous-permissions flag. `winc` adds
+one from `[claude] permission_mode` in `winc.toml`:
+
+| `permission_mode` | Flag winc adds | Result |
+|---|---|---|
+| `allow_bypass` (default) | `--allow-dangerously-skip-permissions` | Bypass Permissions appears in the Shift+Tab cycle; sessions start in normal mode |
+| `bypass` | `--dangerously-skip-permissions` | Sessions start in Bypass Permissions |
+| `default` | none | Normal modes only |
+
+Any other Claude Code flag goes after `--`, e.g. `winc -s claude qwen3.6-35b-q4-mtp -- --continue`.
+A permission flag you pass after `--` (`--dangerously-skip-permissions`,
+`--allow-dangerously-skip-permissions`, `--permission-mode ...`) replaces the config's for that
+launch. Bypass skips every prompt, and a small local model misreads tasks more often than a cloud
+one: use it in folders where a wrong command can't do much harm.
 
 Auto mode's free safety checks run on Anthropic's servers, beside Anthropic's models, so a
 local session can't use them. `winc` sets `CLAUDE_CODE_AUTO_MODE_SERVER=0` for the Claude Code

@@ -3,6 +3,26 @@
 All notable changes to winc.cpp, newest first. Each release is a single
 `vX.Y.Z: description` commit; tagged releases ship binaries via CI.
 
+## v1.49.0 — 2026-12-01
+
+### Added
+- **Bypass Permissions mode on local models.** Claude Code only offers Bypass
+  Permissions (no approval prompts at all) when it's started with a
+  dangerous-permissions flag, and winc never passed one, so the mode was
+  missing from Shift+Tab in every winc session. The new `[claude]
+  permission_mode` setting in `winc.toml` picks the flag: `allow_bypass`
+  (the default) adds `--allow-dangerously-skip-permissions`, so Bypass
+  Permissions is in the Shift+Tab cycle but sessions still start in normal
+  mode; `bypass` adds `--dangerously-skip-permissions` and starts in it;
+  `default` adds nothing. Applies to single, `--multi` and team launches.
+  Existing `winc.toml` files get the `[claude]` section on the next update
+  (a missing key counts as `allow_bypass`).
+- **`--` passes flags to the agent.** `winc -s claude <model> -- <flags>`
+  hands everything after `--` to Claude Code (or OpenCode/OpenClaw) as-is,
+  after winc's own arguments, e.g. `-- --continue`. A permission flag there
+  (`--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`,
+  `--permission-mode ...`) replaces the config's for that launch.
+
 ## v1.48.1 — 2026-12-01
 
 ### Fixed
