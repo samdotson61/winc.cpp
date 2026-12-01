@@ -11,7 +11,7 @@ func TestLaunchArgsPermissionMode(t *testing.T) {
 	defer func() { agentPassthrough = nil }()
 	search := []string{"--mcp-config", "x.json"}
 	cases := []struct {
-		mode, app string
+		mode, app  string
 		pass, want []string
 	}{
 		{"allow_bypass", "claude", nil, []string{"--mcp-config", "x.json", "--allow-dangerously-skip-permissions"}},
