@@ -568,3 +568,9 @@ func TestWriteOpenCodeConfig(t *testing.T) {
 		t.Error("unchanged inputs must produce an identical file")
 	}
 }
+
+func TestClaudePermissionModeDefault(t *testing.T) {
+	if got := Defaults().Claude.PermissionMode; got != "allow_bypass" {
+		t.Errorf("default permission_mode = %q, want allow_bypass", got)
+	}
+}

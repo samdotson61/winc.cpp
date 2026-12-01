@@ -132,7 +132,7 @@ func startMulti(cfg *config.Config, cat *catalog.Catalog, hw platform.Hardware, 
 	searchArgs, searchEnv := registerSearch(cfg, app, baseURL)
 	env = append(env, searchEnv...)
 	ui.Good("launching %s ... (Ctrl-C to stop)", app)
-	if err := agent.Launch(app, env, searchArgs...); err != nil {
+	if err := agent.Launch(app, env, launchArgs(cfg, app, searchArgs)...); err != nil {
 		ui.Warn("agent exited: %v", err)
 	}
 	return 0

@@ -32,6 +32,10 @@ func cmdStart(args []string) int {
 	var pos []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
+		if a == "--" { // everything after -- goes to the agent untouched
+			agentPassthrough = append([]string{}, args[i+1:]...)
+			break
+		}
 		switch {
 		case a == "--multi":
 			multi = true
@@ -202,7 +206,7 @@ func cmdStart(args []string) int {
 		onExit.Store(&restore)
 	}
 	ui.Good("launching %s ... (Ctrl-C to stop)", app)
-	if err := agent.Launch(app, env, searchArgs...); err != nil {
+	if err := agent.Launch(app, env, launchArgs(cfg, app, searchArgs)...); err != nil {
 		ui.Warn("agent exited: %v", err)
 	}
 	runOnExit()
@@ -259,4 +263,29 @@ func runCliChat(cfg *config.Config, hw platform.Hardware, modelPath string) int 
 		ui.Warn("llama-cli exited: %v", err)
 	}
 	return 0
+}
+
+// agentPassthrough holds the arguments after `--` on the winc command line;
+// they reach the agent verbatim, after winc's own.
+var agentPassthrough []string
+
+// launchArgs assembles the agent's extra arguments: winc's search wiring, then
+// (Claude Code only) the [claude] permission_mode flag unless the passthrough
+// already names a dangerous-permissions flag, then the passthrough itself.
+func launchArgs(cfg *config.Config, app string, searchArgs []string) []string {
+	out := append([]string{}, searchArgs...)
+	if app == "claude" && !hasPermissionFlag(agentPassthrough) {
+		out = append(out, cfg.Claude.PermissionArgs()...)
+	}
+	return append(out, agentPassthrough...)
+}
+
+func hasPermissionFlag(args []string) bool {
+	for _, a := range args {
+		if a == "--dangerously-skip-permissions" || a == "--allow-dangerously-skip-permissions" ||
+			a == "--permission-mode" || strings.HasPrefix(a, "--permission-mode=") {
+			return true
+		}
+	}
+	return false
 }

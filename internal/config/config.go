@@ -21,10 +21,30 @@ type Config struct {
 	Performance  Performance   `toml:"performance"`
 	Multi        Multi         `toml:"multi"`
 	Team         Team          `toml:"team"`
+	Claude       Claude        `toml:"claude"`
 	Search       search.Config `toml:"search"`
 	HuggingFace  HuggingFace   `toml:"huggingface"`
 	Paths        Paths         `toml:"paths"`
 	CustomModels []CustomModel `toml:"custom_models"`
+}
+
+// Claude holds options for the Claude Code launch.
+type Claude struct {
+	// PermissionMode: default | allow_bypass | bypass (see PermissionArgs).
+	PermissionMode string `toml:"permission_mode"`
+}
+
+// PermissionArgs maps [claude] permission_mode to Claude Code launch flags:
+// allow_bypass adds Bypass Permissions to the Shift+Tab cycle without starting
+// in it; bypass starts in it; default (or anything unknown) adds nothing.
+func (c Claude) PermissionArgs() []string {
+	switch strings.ToLower(strings.TrimSpace(c.PermissionMode)) {
+	case "allow_bypass":
+		return []string{"--allow-dangerously-skip-permissions"}
+	case "bypass":
+		return []string{"--dangerously-skip-permissions"}
+	}
+	return nil
 }
 
 type General struct {
@@ -279,6 +299,14 @@ sonnet_tools = ["mcp__winc__web_search", "WebFetch", "Read", "Grep", "Glob", "Wr
 worker_max_tokens = 1536    # 0.8B / 2B research tier
 sonnet_max_tokens = 4096    # 4B collation / review tier
 
+[claude]                 # options for the Claude Code launch (claude only)
+# Bypass Permissions mode (no approval prompts at all) is only offered when Claude Code is
+# started with a dangerous-permissions flag; winc adds it from this setting.
+permission_mode = "allow_bypass"  # default      -> normal modes only
+                                  # allow_bypass -> Bypass Permissions in the Shift+Tab cycle, start normal
+                                  # bypass       -> start IN Bypass Permissions (every action unprompted)
+# Any other Claude Code flag: put it after --, e.g. winc -s claude -- --continue
+
 [search]                 # web search for the local agent (served by winc as the MCP tool mcp__winc__web_search)
 # Claude Code's built-in WebSearch runs on Anthropic's servers -- on a local model it returns
 # 0 results, silently. winc registers its own search tool instead and denies the built-in one.
@@ -444,6 +472,9 @@ func (c *Config) backfill() {
 	}
 	if c.Multi.TTLSeconds == 0 {
 		c.Multi.TTLSeconds = d.Multi.TTLSeconds
+	}
+	if strings.TrimSpace(c.Claude.PermissionMode) == "" {
+		c.Claude.PermissionMode = d.Claude.PermissionMode
 	}
 	if c.Team.Mode == "" {
 		c.Team.Mode = d.Team.Mode
