@@ -3,6 +3,31 @@
 All notable changes to winc.cpp, newest first. Each release is a single
 `vX.Y.Z: description` commit; tagged releases ship binaries via CI.
 
+## 1.49.1-jobdar.1 — 2026-12-01 (winc-jobdar branch)
+
+**Merge of master v1.49.1 (engine extract writes temp + rename).** Applies to
+this branch's `winc update` too: updating the engine while `winc serve --eval`
+is running on :8080 no longer leaves a `llama-server` that macOS kills on start
+(the 2026-12-01 Mac b11960 -> b12774 update hit exactly this). `eval.go` is
+untouched; the desktop still never runs `winc update`.
+
+## v1.49.1 — 2026-12-01
+
+### Fixed
+- **`winc update -y` no longer breaks the engine on macOS while a server is
+  running.** The extractor rewrote each binary and dylib in place. When a
+  running `llama-server` (for example `winc serve`) still had a dylib loaded,
+  macOS kept the old code signature attached to that file, so every new
+  process that loaded the rewritten file was killed on start (exit 137, no
+  output) even though `codesign -v` passed. The update then printed "engine
+  refreshed" instead of "engine updated to bNNNNN", and the next launch
+  decided the Metal backend was incompatible and deleted `llama-server`.
+  Each file is now written to a temp file next to it and renamed into place,
+  so it's a new file and the running server keeps the old one. Reproduced
+  and verified on an M4 Pro: b11960 serving, `update -y` to b12774, new
+  `llama-server --version` runs and the old server stays healthy. Test:
+  TestExtractReplacesNotTruncates.
+
 ## 1.49.0-jobdar.1 — 2026-12-01 (winc-jobdar branch)
 
 **Merge of master v1.49.0 (Bypass Permissions mode via `[claude]

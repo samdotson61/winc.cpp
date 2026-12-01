@@ -28,13 +28,37 @@ func writeFlat(destDir, name string, r io.Reader, mode os.FileMode) error {
 		return nil
 	}
 	out := filepath.Join(destDir, base)
-	f, err := os.OpenFile(out, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode|0o644)
+	// Write to a temp file and rename over the target - never truncate in place.
+	// On macOS, rewriting a Mach-O (binary or dylib) that a running process still
+	// maps leaves the kernel's cached code signature attached to that vnode, and
+	// every NEW process that loads the rewritten file is SIGKILLed (rc 137, no
+	// output) even though codesign -v passes. That is how `winc update -y` with
+	// `winc serve` still running left a llama-server that died on --version, so
+	// the next launch called the backend incompatible and deleted it. A rename
+	// gives the new file a fresh vnode; the running process keeps the old one.
+	tmp, err := os.CreateTemp(destDir, "."+base+".winc-tmp-*")
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	_, err = io.Copy(f, r)
-	return err
+	tmpName := tmp.Name()
+	if _, err = io.Copy(tmp, r); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if err = tmp.Close(); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	if err = os.Chmod(tmpName, mode.Perm()|0o644); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	if err = os.Rename(tmpName, out); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	return nil
 }
 
 func extractZipFlat(src, destDir string) error {
