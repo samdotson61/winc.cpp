@@ -86,6 +86,23 @@ func TestEnvSetsLocalTimeouts(t *testing.T) {
 	}
 }
 
+// A local session can never use auto mode's server-side checks (they run on
+// Anthropic's servers), so winc opts every launch into Claude Code's own
+// classifier requests up front -- no "isn't eligible" notice at the first
+// checked action. A value the user set is respected.
+func TestEnvOptsOutOfAutoModeServer(t *testing.T) {
+	os.Unsetenv("CLAUDE_CODE_AUTO_MODE_SERVER")
+	env := Env("http://local", Slots{Sonnet: "s", Opus: "o", Haiku: "h"}, 0, 0, "", "")
+	if v, ok := envVal(env, "CLAUDE_CODE_AUTO_MODE_SERVER"); !ok || v != "0" {
+		t.Errorf("CLAUDE_CODE_AUTO_MODE_SERVER = %q (set %v), want \"0\"", v, ok)
+	}
+	t.Setenv("CLAUDE_CODE_AUTO_MODE_SERVER", "1")
+	env2 := Env("http://local", Slots{Opus: "o"}, 0, 0, "", "")
+	if v, _ := envVal(env2, "CLAUDE_CODE_AUTO_MODE_SERVER"); v != "1" {
+		t.Errorf("user CLAUDE_CODE_AUTO_MODE_SERVER must be respected, got %q", v)
+	}
+}
+
 func TestEnvNoPinWhenMainEmpty(t *testing.T) {
 	os.Unsetenv("ANTHROPIC_MODEL")
 	os.Unsetenv("CLAUDE_CODE_SUBAGENT_MODEL")
