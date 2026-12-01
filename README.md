@@ -641,6 +641,13 @@ local model in another. The Claude Code **binary** is shared (there is one insta
 machine, and `winc install claude` is that same official install); only the configuration,
 login and permissions are separate.
 
+Auto mode's free safety checks run on Anthropic's servers, beside Anthropic's models, so a
+local session can't use them. `winc` sets `CLAUDE_CODE_AUTO_MODE_SERVER=0` for the Claude Code
+it launches: auto mode runs its checks on your local model, with no "this session isn't
+eligible" notice. Set the variable yourself to override it. Anthropic plans to remove that
+fallback in a later Claude Code release; after that, auto mode in a local session asks about
+or denies each action it would have checked.
+
 ---
 
 ## Build from source

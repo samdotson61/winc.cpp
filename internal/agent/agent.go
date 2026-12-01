@@ -114,6 +114,18 @@ func Env(baseURL string, slots Slots, maxOutputTokens, contextWindow int, mainMo
 	}
 	setDefault("API_TIMEOUT_MS", "1800000")               // 30 min overall request ceiling
 	setDefault("CLAUDE_STREAM_IDLE_TIMEOUT_MS", "300000") // 5 min time-to-first-token / stall
+	// Auto mode's free server-side safety checks run on Anthropic's own model
+	// servers, beside Anthropic's models; llama-server has no such checks, so a
+	// local session can never become eligible. Claude Code 2.1.327+ then stops
+	// at the first checked action with a "this session isn't eligible ... your
+	// requests go through 127.0.0.1:<port>" notice and falls back to its own
+	// classifier requests -- which go to the local model through the router
+	// anyway (free). CLAUDE_CODE_AUTO_MODE_SERVER=0 picks that fallback up front
+	// and drops the notice (Anthropic doc auto-mode-classifier-billing; known to
+	// the 2.1.333 binary). The doc calls the variable temporary, and a release
+	// that removes the fallback makes auto mode ask about or deny each checked
+	// action in a local session regardless.
+	setDefault("CLAUDE_CODE_AUTO_MODE_SERVER", "0")
 	return env
 }
 

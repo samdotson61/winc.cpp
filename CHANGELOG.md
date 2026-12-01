@@ -3,6 +3,39 @@
 All notable changes to winc.cpp, newest first. Each release is a single
 `vX.Y.Z: description` commit; tagged releases ship binaries via CI.
 
+## 1.48.1-jobdar.1 — 2026-12-01 (winc-jobdar branch)
+
+**Merge of master v1.48.1 (winc-launched Claude Code opts out of auto mode's
+server-side checks).** Inert for jobdar's desktop: it runs `winc serve --eval`
+and never launches Claude Code, so the new launch-environment variable is never
+set there. `winc -s` on this branch gets it like master. `eval.go` is untouched;
+the desktop still never runs `winc update`, so its engine stays pinned.
+
+## v1.48.1 — 2026-12-01
+
+### Fixed
+- **No more "this session isn't eligible" notice in auto mode.** Claude Code
+  2.1.327+ moved auto mode's safety checks onto Anthropic's own model servers,
+  where they run free beside Anthropic's models. A winc session talks to
+  llama-server on your machine, which has no such checks, so it can never
+  qualify. Claude Code noticed at the first action it would check, stopped on
+  "this session isn't eligible because your requests go through
+  127.0.0.1:<port>", and waited for Enter before falling back to its own
+  classifier requests. Those fallback requests already went to the local model
+  through the router, so nothing was ever billed. winc now sets
+  `CLAUDE_CODE_AUTO_MODE_SERVER=0` for every Claude Code it launches (single,
+  multi and team sessions), which picks that fallback up front: no notice, no
+  pause, and requests no longer carry the server-check beta or the
+  `safeguards` field the local model can't use. A value you set yourself is
+  kept. VERIFIED on Claude Code 2.1.333 through winc's own launch code against
+  a local endpoint that returns no check results, as llama-server does: the
+  v1.48.0 environment printed the notice word for word and sent `safeguards`
+  plus the `dangerous-tool-use-2026-09-03` beta; the v1.48.1 environment
+  printed nothing and sent neither; both ran the same local safety-check
+  requests and completed the tool call. Anthropic's docs call the variable
+  temporary, and their changelog says a later release removes the fallback.
+  After that, auto mode in any local session will ask about or deny each action
+  it would have checked; nothing on the winc side can change that.
 ## 1.48.0-jobdar.1 — 2026-10-29 (winc-jobdar branch)
 
 **Merge of master v1.48.0 (q4_0 KV for offloaded MoE, warning on explicit slow KV
