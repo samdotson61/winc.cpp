@@ -320,7 +320,9 @@ b10353 or later and Spark-X2.5 from b10828 or later (`winc update`).
 file. It needs engine **b12969 or later** (the upstream Qwen 4 support): an older engine
 would load the file and answer with the wrong graph, so winc refuses to launch it there and
 says to run `winc update` (`winc -d` warns at download time). At 35 GB it wants VRAM + RAM
-of ~48 GB+: on a 16 GB card winc keeps most experts in RAM. Measured on a 5070 Ti 16 GB +
+of ~48 GB+: on a 16 GB card winc keeps most experts in RAM. **On a Mac it needs 64 GB**:
+unified memory holds the whole file and macOS gives the GPU only about three-quarters of
+it, so a 48 GB Mac is borderline and smaller Macs can't run it. Measured on a 5070 Ti 16 GB +
 32 GB RAM (b12977): full 262k window, 14/41 expert layers packed on the GPU, **~69 tok/s
 fresh decode, ~65 at 36k depth, ~700 tok/s prompt processing**, tool calls, strict JSON,
 code and images all correct — but llama-server holds ~22 GB of system RAM, so winc runs it
@@ -435,7 +437,7 @@ end of this section only exist if you want to override a decision.
 | **MoE-first model picks** | The `mid`/`large` tier defaults are MoE coders (e.g. qwen3.6-35b-A3B) | ~3-5x the tok/s of a same-size dense model at near-equal quality |
 | **External drafts: explicit-only** | The dense 0.8B auto-pair is retired — measured a decode **loss** on every backend tested (CUDA 5070 Ti: −43% code / −57% chat at 67% acceptance; Metal: 0% best case; CPU: halved): the draft's own serial generation costs more than batch verification saves. Set `draft_model` in `winc.toml` to force one anyway | No silent slowdown from a "speedup" — measured-no, documented in the CHANGELOG |
 | **MTP (Qwen variants + Gemma heads)** | Qwen `*-mtp` variants carry built-in multi-token-prediction heads; Gemma 4 models pair with their separately-downloaded MTP head file. `winc` auto-adds the right flags when either is present (engine support probed — never breaks an old engine). **MTP and vision coexist from engine b11960** (measured: image requests answer, 72% draft acceptance, +54% decode on the 27B); on older engines a loaded projector still turns MTP off (`vision = "off"` keeps MTP there, drops image input) and every MTP surface (`winc ls`, download, launch) says so | ~1.4–2.2× on the dense Qwen 9B/27B, ~1.15–1.25× on the 35B MoE, ~1.1× on Gemma 26B-A4B |
-| **ngram speculation (model-free, default on)** | Every non-Metal launch adds `ngram-simple` to the speculative types: drafts come from n-grams already seen in the prompt + generation, verified by the model itself — no draft model, no VRAM, output-exact | Agentic coding constantly re-emits files, diffs and JSON: **4.4–7.2× decode** on re-emission/edit turns (4B 181→1103 tok/s), with **zero measured cost** on fresh generation; `ngram = "off"` opts out |
+| **ngram speculation (model-free, default on)** | Every launch adds `ngram-simple` to the speculative types (Metal too, since v1.50.1): drafts come from n-grams already seen in the prompt + generation, verified by the model itself — no draft model, no VRAM, output-exact | Agentic coding constantly re-emits files, diffs and JSON: **4.4–7.2× decode** on re-emission/edit turns (4B 181→1103 tok/s), with **zero measured cost** on fresh generation; on an M4 Pro (Metal) **2.8×** on re-emission, flat on fresh; `ngram = "off"` opts out |
 | **Vision (image input), automatic** | The catalogue's Qwen3.5/3.6 + Gemma 4 models are natively multimodal; winc downloads each model's official `mmproj` projector automatically (with the model, or healed at launch) and pairs it via `--mmproj` — one projector serves every quant and MTP variant of its family | Paste images into Claude Code on a local model and it just works; without the projector every image 500s. DFlash yields on vision servers (its draft still 500s on image batches, re-measured b11960); MTP yields only on engines before b11960; ngram always stays. `vision = "off"` opts out |
 | **DFlash draft heads (Qwen3.5 4B/9B)** | A small per-model drafter head (the z-lab line) offered at download and paired automatically at launch, composed with ngram into one spec-type; MTP models keep their own heads | The one case ngram can't speed up: **fresh generation** — measured **+57% on the 4B** (178→280 tok/s) and **2× on the 9B** (120→240); `dflash = "off"` opts out |
 | **Batch / ubatch tuning** | Sets `-b 2048 -ub 512` when offloading to GPU | Faster prompt processing (the "reading your repo" phase) |
@@ -485,7 +487,7 @@ draft_model = ""      # "" = off; or a draft GGUF filename to force external dra
 
 # Multi-Token Prediction: auto-on for *-mtp model variants (built-in draft heads).
 mtp = "auto"          # "auto" (on for MTP models, engine permitting) | "off"
-ngram = "auto"        # "auto" (model-free ngram speculation, non-Metal) | "off"
+ngram = "auto"        # "auto" (model-free ngram speculation, every backend) | "off"
 dflash = "auto"       # "auto" (DFlash head speculation when the head is downloaded, non-Metal) | "off"
 vision = "auto"       # "auto" (download + load the mmproj projector; image input works) | "off"
 mtp_draft_max = 2     # tokens drafted per step (--spec-draft-n-max)
@@ -562,7 +564,7 @@ models suffer most from KV quantization. Set `cache_type` to `f16` / `q8_0` / `q
 force a layout; any other explicit value still passes through, with a warning at launch
 that says what it was measured to cost.
 
-**Three speculation mechanisms, composed automatically (CUDA/Vulkan-only).** Every
+**Three speculation mechanisms, composed automatically.** Every
 launch stacks what the model supports into one spec-type: **MTP heads** (Qwen `*-mtp`
 variants, Gemma 4 external heads), **DFlash heads** (Qwen3.5 4B/9B — measured +57% to
 +100% on fresh generation), and **model-free ngram speculation** (default on for every
@@ -570,10 +572,12 @@ model — measured 4.4–7.2× on the file re-emission and edit turns agentic co
 of, at zero cost on fresh output). Drafts are always verified by the main model, so
 output is unaffected by construction. One interaction to know: a loaded vision
 projector suppresses DFlash on every engine and MTP on engines before b11960 (image
-batches broke the drafts; upstream fixed MTP in Oct 2026) — ngram always stays. On Metal all of it stays off: speculation there is
-a measured loss (MTP -8% to -38% by draft depth; an external draft ~0% for a wasted
-model load), because the backend doesn't get the batch-verification parallelism drafting
-needs.
+batches broke the drafts; upstream fixed MTP in Oct 2026) — ngram always stays. On Metal only
+ngram engages: the draft-*model* mechanisms are a measured loss there (MTP -8% to -38% by
+draft depth; an external draft ~0% for a wasted model load), because the backend doesn't
+get the batch-verification parallelism a draft model needs — but ngram's drafts are long
+runs copied from the context (mean accepted length ~28 tokens), so it pays off even there:
+measured on an M4 Pro, **2.8×** on file re-emission (36 → 102 tok/s) and flat on fresh output.
 
 Run `winc detect` to see exactly what `winc` resolved for your machine (backend, VRAM,
 context, MoE offload, recommended tier).
