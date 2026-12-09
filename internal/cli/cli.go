@@ -55,6 +55,8 @@ func Run(args []string) int {
 		return cmdMcpSearch(rest)
 	case "reconcile":
 		return cmdReconcile()
+	case "refresh-engine": // hidden: `winc update` runs it in the just-installed binary
+		return cmdRefreshEngine(rest)
 	case "detect":
 		return cmdDetect()
 	case "doctor":

@@ -480,6 +480,36 @@ func MoEExpertStats(path string) (totalMB, layers int) {
 	return int(s.TotalBytes >> 20), s.Layers
 }
 
+// hostInputCache memoizes HostInputMB per path (one header walk per process).
+var hostInputCache sync.Map // path -> int (MB)
+
+// HostInputMB is the size (MB) of a model's per-layer input-embedding table
+// ("per_layer_token_embd.weight", the PLE of Gemma's E-series and Qwen 4).
+// llama.cpp assigns input-layer tensors to host memory whatever -ngl says --
+// MEASURED (Qwen4-35B-A3B UD-Q4_K_M, b12977): its 10986 MiB table loads as
+// CPU_Mapped while the whole CUDA0 model buffer is 2480 MiB. Counting it as
+// GPU-resident made the expert pack plan see no leftover on a 16 GB card and
+// fall back to --cpu-moe with ~6 GB of VRAM idle. Only this table is
+// subtracted: the ordinary token_embd is small and every measured placement
+// (the Qwen3.6 35B pack included) was taken with it counted. 0 when absent
+// or unreadable.
+func HostInputMB(path string) int {
+	if v, ok := hostInputCache.Load(path); ok {
+		return v.(int)
+	}
+	var total int64
+	if err := walkTensorSizes(path, func(name string, sz int64) {
+		if name == "per_layer_token_embd.weight" {
+			total += sz
+		}
+	}); err != nil {
+		total = 0
+	}
+	mb := int(total >> 20)
+	hostInputCache.Store(path, mb)
+	return mb
+}
+
 func readFFNTotalBytes(path string) (int64, error) {
 	var total int64
 	err := walkTensorSizes(path, func(name string, sz int64) {

@@ -3,6 +3,81 @@
 All notable changes to winc.cpp, newest first. Each release is a single
 `vX.Y.Z: description` commit; tagged releases ship binaries via CI.
 
+## v1.50.0 — 2026-12-09
+
+### Added
+- **Qwen 4 in the catalogue: `qwen4-35b-q4`** (Unsloth UD-Q4_K_M, 35.2 GB, large
+  tier, not a tier default). Alibaba's first open Qwen 4 (2026-12-03/04): the
+  qwen4exp architecture (~56B total / ~3B active MoE, 256 experts, hybrid
+  DeltaNet + sparse-indexer attention, per-layer embeddings), 1M-token window,
+  text + image + video input, Apache 2.0. The MTP head is baked into the file
+  (blk.40 carries the `nextn.*` tensors; GGUF `nextn_predict_layers = 1`), so
+  Unsloth's separate `MTP/` heads are redundant for it and the entry is
+  `mtp_baked`. Projector: Unsloth's mmproj-F16, auto-fetched. VERIFIED on a 5070
+  Ti 16 GB + 32 GB RAM, engine b12977, through `winc serve` + the router: full
+  262144 window, 14/41 expert layers packed on the GPU (`--n-cpu-moe 27`,
+  15.9 GB VRAM), placement gate GPU-resident, launch bench ~54 tok/s; fresh
+  decode 68.6 tok/s (MTP 64% accepted), 64.6 tok/s at 36k depth with ~700 tok/s
+  prompt processing; tool call + tool-result round trip (15 of 16 across runs —
+  one empty reply on the first request after load, not reproduced in 15
+  retries), strict JSON, a coding task with hidden asserts, and image input all
+  correct. llama-server holds ~22 GB of system RAM there, so on a 32 GB machine
+  winc's team RAM gate runs it as a single model.
+- **Split GGUFs download as one model.** Big quants ship in parts
+  (`<stem>-00001-of-0000N.gguf`); a catalogue or `[[custom_models]]` file naming
+  part 1 now downloads every part (each resumable, GGUF-checked and
+  sha256-verified against HF's published digest) into `models/.split`, joins
+  them into `<stem>.gguf` with the engine's own `llama-gguf-split --merge`,
+  size-checks the joined file (a short join from a full disk is caught, never
+  renamed into place) and removes the parts. A failed join keeps the parts, so
+  the retry only re-joins. One joined file means every other path — size, GGUF
+  metadata, expert sizing, projector pairing, `winc ls`, `winc -r` — sees an
+  ordinary model. VERIFIED end to end: a 4B split in two by `llama-gguf-split`,
+  served from a local fake HF endpoint: both parts fetched + verified, joined,
+  parts removed, second run a no-op, joined file loads and answers; then the real
+  Qwen 4 parts joined into the 35.2 GB file.
+- **`min_engine` catalogue field: launch refuses a model the engine is too old
+  for.** Qwen 4 shares the qwen4exp architecture with Qwen3.8-Flash-Next, so an
+  engine from before upstream's "model: qwen4" merge (b12969) loads the file and
+  then answers with the wrong graph and vocabulary. `winc -s`/`serve` now stop
+  with "needs llama.cpp build b12969 or newer — run `winc update`", and `winc -d`
+  warns at download time. An unreadable engine version is not judged.
+
+### Fixed
+- **CUDA 13 machines get the CUDA 13 engine again.** Upstream renamed its
+  Windows/Linux CUDA 13 archives from `cuda-13.4` to `cuda-13.5`; the old name
+  404'd and the download fell silently to the `cuda-12.4` build (the same trap
+  v1.47.0 fixed for 13.3 → 13.4). Asset names re-checked against the b13099
+  release list (`internal/engine/testdata/llama-assets-b13099.txt`); every
+  llama-server flag winc passes was checked against b13099's `--help`. VERIFIED
+  live: `winc update -y` on this box fetched `cuda-13.5` (b11960 → b12977).
+- **`winc update` refreshes the engine with the NEW binary.** The engine step
+  ran in the old process after the rebuild/self-update, so an asset rename only
+  reached users on their second update — and that one said "up to date"
+  because the tag already matched. It now runs as a hidden
+  `winc refresh-engine [-y]` in the just-installed binary (in-process
+  fallback), like `winc reconcile`. Updating FROM v1.49.2 or older still runs
+  the old step once; the next upstream build (they land daily) brings the
+  CUDA 13 build.
+- **Expert packing no longer counts a per-layer embedding table as VRAM.**
+  llama.cpp keeps `per_layer_token_embd` in host memory whatever `-ngl` says
+  (MEASURED on Qwen 4: its 10986 MiB table loads `CPU_Mapped`; the whole CUDA0
+  model buffer is 2480 MiB). Counted as resident, it left the pack plan no
+  leftover on a 16 GB card: `--cpu-moe`, 9.7 GB VRAM used, ~6 GB idle, ~43 tok/s
+  launch bench, 48 fresh. Subtracted (`engine.HostInputMB`) from the pack base
+  and from the placement gate's expected resident set: 14/41 layers packed,
+  ~54 tok/s launch bench, 68.6 fresh. Ordinary `token_embd` is still counted, so
+  every previously measured placement (the Qwen3.6 35B pack) is unchanged.
+- **llama-swap's Go sources no longer land in `bin/`.** llama-swap v280's
+  release zip ships its changelog package (`changelog.go`, `changelog_test.go`,
+  `v200.md`…) beside the binary, and the flat extractor copied everything into
+  `<install>/bin` — in a git clone that made `bin/` a Go package of the winc
+  module, so `go vet ./...` / `go test ./...` failed there (the test imports a
+  module winc doesn't vendor). Extraction now skips `*.go` / `go.mod` /
+  `go.sum`, and an engine refresh removes any an older extraction left.
+- `winc setup`'s recommended-model download saves under the catalogue's local
+  name (it used the repo basename, which differs for entries with a save name).
+
 ## v1.49.2 — 2026-12-01
 
 ### Added

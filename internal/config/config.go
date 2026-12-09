@@ -315,7 +315,7 @@ models_dir = ""          # blank = <install>/models
 # [[custom_models]]
 # alias = "my-model"
 # repo  = "user/Repo-GGUF"
-# file  = "model-Q4_K_M.gguf"
+# file  = "model-Q4_K_M.gguf"      # a split model's part 1 (...-00001-of-00002.gguf) works too: winc joins the parts
 # tier  = "nano"
 `
 

@@ -56,3 +56,30 @@ func TestMoEPackPlan(t *testing.T) {
 		t.Error("fully-fitting MoE must not plan a pack")
 	}
 }
+
+// Qwen 4 (sizes from the real UD-Q4_K_M file): 19744 MB of experts over 41
+// layers and a 10986 MB per-layer input-embedding table that the engine keeps
+// in HOST memory. Counted as GPU-resident, the table left no leftover and the
+// plan fell back to --cpu-moe with ~6 GB of a 16 GB card idle (measured);
+// subtracted, the leftover packs expert layers onto the GPU again.
+func TestMoEPackPlanHostInputTable(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "Qwen4-35B-A3B-UD-Q4_K_M.gguf")
+	moeExpertCache.Store(p, moeExpertStats{TotalBytes: int64(19744) << 20, Layers: 41})
+	expertCountCache.Store(p, 256)
+	const modelMB, vram, ctx = 33554, 16303, 262144
+	cfg := config.Defaults()
+	hw := platform.Hardware{GPUVendor: "nvidia", VRAMMB: vram, GPUs: []platform.GPUDevice{{TotalMB: vram}}}
+
+	hostInputCache.Store(p, 0) // the old sizing: the table counted as resident
+	if _, _, ok := MoEPackPlan(&cfg, hw, p, modelMB, ctx); ok {
+		t.Fatal("with the table counted on the GPU there is no leftover (the measured --cpu-moe fallback)")
+	}
+	hostInputCache.Store(p, 10986)
+	n, _, ok := MoEPackPlan(&cfg, hw, p, modelMB, ctx)
+	if !ok {
+		t.Fatal("with the host-resident table subtracted, expert layers must pack onto the GPU")
+	}
+	if gpu := 41 - n; gpu < 4 || gpu > 20 {
+		t.Errorf("GPU expert layers = %d, want a partial pack for a 16 GB card at 262k", gpu)
+	}
+}

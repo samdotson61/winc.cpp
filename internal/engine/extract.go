@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // extractFlat unpacks an archive, writing every regular file into destDir by its
@@ -22,10 +23,39 @@ func extractFlat(archivePath, destDir, kind string) error {
 	return extractTarGzFlat(archivePath, destDir)
 }
 
+// strayGoSource reports Go source/module files, which no engine needs at
+// runtime. llama-swap's release archives started shipping its changelog
+// package (changelog.go + changelog_test.go, by v280, 2026-12): flattened into
+// <install>/bin of a winc git clone, that makes bin/ a Go package of the winc
+// module and breaks `go vet ./...` / `go test ./...` there (the test imports a
+// module winc doesn't vendor).
+func strayGoSource(base string) bool {
+	b := strings.ToLower(base)
+	return strings.HasSuffix(b, ".go") || b == "go.mod" || b == "go.sum"
+}
+
+// removeStrayGoSource deletes Go source files an older extraction left in
+// winc's own bin dir (see strayGoSource). Only *.go / go.mod / go.sum; nothing
+// else in bin/ is touched.
+func removeStrayGoSource(dir string) {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		if !e.IsDir() && strayGoSource(e.Name()) {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
+}
+
 func writeFlat(destDir, name string, r io.Reader, mode os.FileMode) error {
 	base := filepath.Base(name)
 	if base == "" || base == "." || base == string(filepath.Separator) {
 		return nil
+	}
+	if strayGoSource(base) {
+		return nil // bin/ holds runtime files only; see strayGoSource
 	}
 	out := filepath.Join(destDir, base)
 	// Write to a temp file and rename over the target - never truncate in place.

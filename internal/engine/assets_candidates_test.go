@@ -10,13 +10,13 @@ import (
 )
 
 // Every archive winc can ask for must exist in upstream's release. The list is
-// the real b11960 (v0.8.0, 2026-10-28) asset set; upstream renames toolkit
-// suffixes as it moves (cuda-13.3 -> 13.4, rocm-7.2 -> 7.14 -> 10.0) and a
+// the real b13099 (v1.1.1 line, 2026-12-09) asset set; upstream renames toolkit
+// suffixes as it moves (cuda-13.3 -> 13.4 -> 13.5, rocm-7.2 -> 7.14 -> 10.0) and a
 // stale name 404s SILENTLY into the next candidate -- CUDA-13 Windows boxes ran
 // the 12.4 build for a month before the 2026-10-28 audit caught it. Refresh
 // testdata/llama-assets-<tag>.txt from the release page when bumping.
 func TestLlamaCandidatesExistUpstream(t *testing.T) {
-	const tag = "b11960"
+	const tag = "b13099"
 	data, err := os.ReadFile(filepath.Join("testdata", "llama-assets-"+tag+".txt"))
 	if err != nil {
 		t.Fatal(err)
@@ -58,11 +58,11 @@ func TestLlamaCandidatesExistUpstream(t *testing.T) {
 			}
 		}
 	}
-	// The driver pick: a CUDA-13 driver gets the 13.4 build first, a CUDA-12
+	// The driver pick: a CUDA-13 driver gets the 13.5 build first, a CUDA-12
 	// driver never sees it, unknown gets both newest-first.
 	first := func(hw platform.Hardware) string { return llamaCandidatesFor(hw, rel)[0].Backend }
-	if first(gpu("windows", "amd64", "nvidia", 13)) != "cuda-13.4" || first(gpu("linux", "amd64", "nvidia", 13)) != "cuda-13.4" {
-		t.Error("a CUDA-13 driver must be offered the cuda-13.4 build first")
+	if first(gpu("windows", "amd64", "nvidia", 13)) != "cuda-13.5" || first(gpu("linux", "amd64", "nvidia", 13)) != "cuda-13.5" {
+		t.Error("a CUDA-13 driver must be offered the cuda-13.5 build first")
 	}
 	if first(gpu("windows", "amd64", "nvidia", 12)) != "cuda-12.4" || first(gpu("linux", "amd64", "nvidia", 12)) != "cuda-12.8" {
 		t.Error("a CUDA-12 driver must be offered the cuda-12.x build first")

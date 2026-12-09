@@ -485,6 +485,20 @@
    "note": "The 80B agentic-coding flagship compressed for 48-64 GB Macs / 32 GB+ GPUs (big models tolerate IQ3 well)"
   },
   {
+   "tier": "large",
+   "alias": "qwen4-35b-q4",
+   "name": "Qwen4-35B-A3B UD-Q4_K_M (MoE, MTP baked in)",
+   "size": "35.2 GB",
+   "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+   "file": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+   "min_engine": 12969,
+   "mtp_baked": true,
+   "note": "Alibaba's first open Qwen 4 (Dec 2026): qwen4exp MoE, ~3B active, 1M ctx, text+image+video in, Apache 2.0. Ships in 2 parts - winc joins them into one file. Needs engine b12969+ (winc update). 35 GB: on 16-24 GB GPUs winc keeps experts in RAM, so VRAM + RAM must total ~48 GB+",
+   "mmproj_repo": "unsloth/Qwen4-35B-A3B-GGUF",
+   "mmproj_file": "mmproj-F16.gguf",
+   "mmproj_save": "Qwen4-35B-A3B-mmproj.gguf"
+  },
+  {
    "tier": "xl",
    "alias": "qwen3-coder-next-80b",
    "name": "Qwen3-Coder-Next 80B-A3B Q4_K_S (MoE)",

@@ -10,6 +10,8 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -34,7 +36,13 @@ type Model struct {
 	Draft    string `json:"draft,omitempty"`     // alias of a same-tokenizer draft model (speculative decoding); "" = none
 	Mtp      string `json:"mtp,omitempty"`       // alias of this model's Multi-Token-Prediction variant (heads baked in); "" = none
 	MtpHead  string `json:"mtp_head,omitempty"`  // repo path of a separate MTP drafter head fetched alongside (Gemma 4); "" = none
-	MtpBaked bool   `json:"mtp_baked,omitempty"` // MTP head baked into every standard quant (Qwen3.8, Ornith-1.5): detected from GGUF metadata at launch, flagged here so listings can warn before download
+	MtpBaked bool   `json:"mtp_baked,omitempty"` // MTP head baked into every standard quant (Qwen3.8, Ornith-1.5, Qwen 4): detected from GGUF metadata at launch, flagged here so listings can warn before download
+	// MinEngine is the first llama.cpp build that runs this model correctly
+	// (Qwen 4: b12969, the "model: qwen4" merge). An older engine may still LOAD
+	// the file -- Qwen 4 shares the qwen4exp architecture with Qwen3.8-Flash-Next
+	// -- and then answer with the wrong graph/vocab, so launch refuses below it.
+	// 0 = no minimum.
+	MinEngine int `json:"min_engine,omitempty"`
 	// DFlash drafter head: a small per-model GGUF from its OWN HF repo (z-lab line),
 	// saved locally as DflashSave ("<Family>-DFlash.gguf") so launch pairing can use
 	// the same family-prefix rule as MTP heads. All three set together or not at all.
@@ -52,6 +60,9 @@ type Model struct {
 }
 
 // LocalFile is the on-disk filename winc saves/looks for (Save if set, else File).
+// A split GGUF (File = ".../<stem>-00001-of-0000N.gguf") lands as one joined
+// file named <stem>.gguf (download.SplitParts), so that is its local name --
+// a [[custom_models]] split entry has no save name to say so.
 func (m *Model) LocalFile() string {
 	if m == nil {
 		return ""
@@ -59,7 +70,25 @@ func (m *Model) LocalFile() string {
 	if m.Save != "" {
 		return m.Save
 	}
+	if sm := splitPart1.FindStringSubmatch(filepath.Base(filepath.ToSlash(m.File))); sm != nil {
+		return sm[1] + ".gguf"
+	}
 	return m.File
+}
+
+// splitPart1 matches the first part of a split GGUF (llama.cpp's naming);
+// mirrors download.SplitParts, which this package can't import.
+var splitPart1 = regexp.MustCompile(`^(.*)-00001-of-\d{5}\.gguf$`)
+
+// FindByFile returns the catalogue entry whose local file is name (a model's
+// on-disk basename), or nil -- launch paths hold a path, not an alias.
+func (c *Catalog) FindByFile(name string) *Model {
+	for i := range c.Models {
+		if strings.EqualFold(c.Models[i].LocalFile(), name) {
+			return &c.Models[i]
+		}
+	}
+	return nil
 }
 
 type Catalog struct {

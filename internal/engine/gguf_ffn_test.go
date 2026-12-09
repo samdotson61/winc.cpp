@@ -77,3 +77,51 @@ func TestFFNTotalBytesSynthetic(t *testing.T) {
 		t.Fatalf("non-GGUF must read 0 FFN bytes, got %d", got)
 	}
 }
+
+// HostInputMB sums only the per-layer input-embedding table (the engine keeps
+// it in host memory); token_embd and every block tensor stay out of it.
+func TestHostInputMBSynthetic(t *testing.T) {
+	var b bytes.Buffer
+	le := binary.LittleEndian
+	w := func(v any) {
+		if err := binary.Write(&b, le, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	str := func(s string) {
+		w(uint64(len(s)))
+		b.WriteString(s)
+	}
+	w(uint32(ggufMagic))
+	w(uint32(3))
+	w(uint64(3)) // n_tensors
+	w(uint64(1)) // n_kv
+	str("general.alignment")
+	w(uint32(4))
+	w(uint32(32))
+	tensor := func(name string, offset uint64) {
+		str(name)
+		w(uint32(1))
+		w(uint64(7))
+		w(uint32(0))
+		w(offset)
+	}
+	const mb = 1 << 20
+	tensor("token_embd.weight", 0)            // 1 MB
+	tensor("per_layer_token_embd.weight", mb) // 3 MB
+	tensor("blk.0.ffn_up_exps.weight", 4*mb)  // 2 MB (to end)
+	for b.Len()%32 != 0 {
+		b.WriteByte(0)
+	}
+	b.Write(make([]byte, 6*mb))
+	p := filepath.Join(t.TempDir(), "ple.gguf")
+	if err := os.WriteFile(p, b.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := HostInputMB(p); got != 3 {
+		t.Fatalf("HostInputMB = %d, want 3 (the per-layer table only)", got)
+	}
+	if got := HostInputMB(writeSyntheticGGUF(t)); got != 0 {
+		t.Fatalf("a model without the table must read 0, got %d", got)
+	}
+}

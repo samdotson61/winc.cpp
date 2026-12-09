@@ -303,10 +303,10 @@ losslessly drops optional `input_examples`. Set
 | `nano` | < 6 GB (phones, weak laptops, iGPUs) | **qwen3.5-4b**, spark-x2.5-4b (fastest), gemma4-e2b, qwen3.5-2b, spark-x2.5-1.7b, qwen3.5-0.8b, granite4.2-3b |
 | `small` | 6-8 GB / 8-16 GB unified | **ornith-9b**, ornith-1.5-9b, qwen3.5-9b, lfm2.5-8b-a1b (fastest), granite4.2-8b, gemma4-12b, gemma4-e4b |
 | `mid` | 16 GB / ~24 GB unified | **qwen3.6-35b (MoE)**, gemma4-26b-a4b, qwen3.8-27b, swift-1.5-27b, lfm2.5-24b-a2b (fastest, MoE), muse-glimmer-30b, gemma4-31b, ornith-1.5-35b-a3b-iq3 |
-| `large` | 24 GB+ / 32-64 GB unified | **qwen3.6-35b-q4 (MoE)**, gemma4-26b-a4b-q4, qwen3.8-27b-q4 / -q5, swift-1.5-27b-q4 / -q5, muse-glimmer-30b-q4, ornith-1.5-35b-a3b |
+| `large` | 24 GB+ / 32-64 GB unified | **qwen3.6-35b-q4 (MoE)**, qwen4-35b-q4 (MoE), gemma4-26b-a4b-q4, qwen3.8-27b-q4 / -q5, swift-1.5-27b-q4 / -q5, muse-glimmer-30b-q4, ornith-1.5-35b-a3b |
 | `xl` | 96 GB+ unified | qwen3-coder-next-80b, mistral-small4-119b |
 
-The catalogue advertises **only models released in 2026** — the Qwen3.5 / 3.6 / 3.8 and
+The catalogue advertises **only models released in 2026** — the Qwen3.5 / 3.6 / 3.8 / 4 and
 Gemma 4 lines, Meta's Muse Glimmer, IBM's Granite 4.2 and UkisAI's Swift 1.5 (a Qwen3.8-27B
 post-train), with full tool-calling down to 0.8B. It's refreshed over time via `winc update` (see below), so older rosters are pruned
 as better models land. Entries the maintainer has not yet run through winc's coding set
@@ -314,6 +314,18 @@ say so in their `winc ls` note (the Aug 2026 additions — Qwen3.8-27B, Muse Gli
 Granite 4.2, plus Sep 2026's Ornith-1.5 and Spark-X2.5 and Oct 2026's Swift 1.5 — are
 published-benchmark picks until measured; the tier defaults are unchanged). Muse Glimmer needs an engine from
 b10353 or later and Spark-X2.5 from b10828 or later (`winc update`).
+
+**Qwen 4 (Dec 2026):** `qwen4-35b-q4` is Alibaba's first open Qwen 4 — a ~56B-total /
+~3B-active MoE with a 1M-token window, image + video input and the MTP head baked into the
+file. It needs engine **b12969 or later** (the upstream Qwen 4 support): an older engine
+would load the file and answer with the wrong graph, so winc refuses to launch it there and
+says to run `winc update` (`winc -d` warns at download time). At 35 GB it wants VRAM + RAM
+of ~48 GB+: on a 16 GB card winc keeps most experts in RAM. Measured on a 5070 Ti 16 GB +
+32 GB RAM (b12977): full 262k window, 14/41 expert layers packed on the GPU, **~69 tok/s
+fresh decode, ~65 at 36k depth, ~700 tok/s prompt processing**, tool calls, strict JSON,
+code and images all correct — but llama-server holds ~22 GB of system RAM, so winc runs it
+without team workers on a 32 GB machine (the team RAM gate). Unsloth ships it in two parts;
+winc downloads both and joins them (see [Diagnostics & integrity](#diagnostics--integrity)).
 
 > **Apple Silicon note:** unified memory is shared with the OS and the GPU can only use
 > ~75% of it, so winc budgets ~72% of your RAM when picking a tier — e.g. a 24 GB Mac
@@ -414,7 +426,7 @@ end of this section only exist if you want to override a decision.
 | **ARM-CPU model rungs** | `-q40` catalogue rungs (`qwen3.5-2b-q40` / `-4b-q40` / `gemma4-e2b-q40`) ship **Q4_0**, which llama.cpp runtime-repacks to dotprod/i8mm layouts on ARM CPUs; they sit beside their K-quant siblings and are never the default | Typically **1.5–2.5× faster prompt processing** on CPU-only ARM (WoA tablets, SBCs) than the K-quant, at a small quality cost the note discloses |
 | **GPU layer auto-fit, head-first** | A model that **fully fits** VRAM (after buffers + the MTP draft context) is **forced** fully onto the GPU (`-ngl 99`) — the engine's own fit is conservative and could spill a layer to the CPU on a tight fit. A **dense model whose weights fit but whose window doesn't** (a 27B Q3 on 16 GB) parks the fewest trailing layers' **FFN weights in RAM** and pins everything else — attention and the whole KV cache stay resident, gate-verified, and the rate holds as the context fills (measured at 98k: engine placement 15 → 8.6 tok/s by 20k depth; FFN spill 30 → 25). Only when even that can't hold the window does the engine's own placement take over, and the launch line says which placement you got | Every layer on the GPU is ~5-10x faster — and one CPU-spilled MoE layer drags **every** token through a CPU expert pass, stealing CPU from the team's workers |
 | **Multi-GPU** | Detects **every** GPU (not just the first); the memory budget is the **combined** VRAM, and the engine spreads layers across all cards by each one's free VRAM at load | A 16 GB + 12 GB pair is sized as 28 GB — a 22 GB MoE that needed expert-offload on one card runs **fully on GPU** across two, at a much larger context |
-| **MoE expert offload + packing** | For a Mixture-of-Experts model that won't fit VRAM — **or fits so tightly it leaves no room for context** — keeps attention + MTP heads on the GPU, budgets the **window first**, then **packs as many layers' experts as the leftover VRAM fits** (exact per-layer sizes from the GGUF tensor table) and parks only the rest in RAM (`--n-cpu-moe`; `--cpu-moe` when nothing fits) | Measured on the 35B-A3B / 16 GB: all-offload stranded 12 GB of VRAM at 47–49 tok/s; packing fills the card — **+70% decode at the same window** (81–83 tok/s), and even at the full 262k window it holds ~63 tok/s |
+| **MoE expert offload + packing** | For a Mixture-of-Experts model that won't fit VRAM — **or fits so tightly it leaves no room for context** — keeps attention + MTP heads on the GPU, budgets the **window first**, then **packs as many layers' experts as the leftover VRAM fits** (exact per-layer sizes from the GGUF tensor table; a per-layer input-embedding table, which the engine keeps in RAM, isn't counted against the card) and parks only the rest in RAM (`--n-cpu-moe`; `--cpu-moe` when nothing fits) | Measured on the 35B-A3B / 16 GB: all-offload stranded 12 GB of VRAM at 47–49 tok/s; packing fills the card — **+70% decode at the same window** (81–83 tok/s), and even at the full 262k window it holds ~63 tok/s |
 | **Tell Claude Code the real context** | Passes the loaded window to Claude Code (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`) and sets the compaction trigger to leave **max(8k, window/8) tokens of headroom** — room for the in-flight turn *plus* the compaction summary itself. If a session still overflows, the router **trims the oldest transcript messages out of the compaction request** so the summary completes instead of truncating mid-write | Long sessions auto-compact and keep going; no more overflow → broken-summary → overflow death loop |
 | **Flash attention + speed-aware KV cache** | Enables `--flash-attn` and auto-picks the KV type: **f16 when it still reaches the context ceiling** (measured ~9% faster decode / ~11% faster prompt processing than q8, free when the window is capped either way), else **q8_0** to keep the window, else a symmetric **q4_0** when a card is starved — and always q4_0 when a MoE model's experts are offloaded, where every KV byte saved is an expert layer back on the GPU (measured on the 35B at 262k: 15/41 layers packed instead of 11/41, +8% decode, +15–23% prompt processing, +0.3% perplexity). q4_0 is near-lossless on today's engines (+0.14–0.29% perplexity vs f16 across the 4B/9B/35B, the gap shrinking with context, full speed at depth). Never auto-picked: mixed k/v pairs and `iq4_nl` (no flash-attention kernel on CUDA prebuilts → CPU attention, 20–30× slower prompt processing) or `q5_0`/`q5_1`/`q4_1` (slow kernel, −40% decode at 64k depth); an explicit setting of one of those gets a warning at launch | The speed of f16 on roomy setups without ever trading away context on tight ones |
 | **VRAM-aware context + silent retry** | Sizes the context window to the VRAM left after the model — scaled to the KV `cache_type` (`q4_0` fits ~2× the tokens of `q8_0`) — then **steps down a ladder** (256k → 196k → 131k → … → 16k) if the first choice doesn't load. When the window settles short, winc **probes the next rungs with a symmetric q4_0 KV cache** (~2× the q8 window at a measured ~+0.3% perplexity — the engine's Hadamard KV rotation made 4-bit keys near-lossless) — applied to the main *and* draft caches, keeping the widest window that loads, memoized per model so the probe cost is paid once | You get the largest context that actually loads — measured on a 16+12 GB pair: the 35B MoE goes **131k → 262k fully on GPU at full speed** |
@@ -593,6 +605,14 @@ is detected by length and **resumed** on the next run; the resume is **ETag-vali
 (`If-Range`), so if the repo re-uploaded the file in between, winc restarts cleanly
 instead of splicing two versions into one corrupt model. A transfer that goes **silent
 for 30s is aborted** with a resumable error rather than hanging forever.
+**Split models are joined.** Big quants ship on HuggingFace in parts
+(`…-00001-of-00002.gguf`); winc downloads every part (each one resumable and
+sha256-checked like any model) into a hidden `models/.split` folder, joins them into one
+file with the engine's own `llama-gguf-split --merge`, checks the result, and removes the
+parts — so `winc ls`, launch and `winc -r` see one ordinary model. A failed join keeps the
+verified parts, so the retry only re-joins. A join needs room for the parts **and** the
+joined file at once (~2× the model size, briefly). `[[custom_models]]` entries may point
+`file` at a part-1 name too.
 `winc.toml` is written **owner-only** (it can hold your HuggingFace token),
 and engine processes are tied to winc's lifetime (Job Objects on Windows, PDEATHSIG on
 Linux) so a hard kill can't leave a stray server holding your GPU.
