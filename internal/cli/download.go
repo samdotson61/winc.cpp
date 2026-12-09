@@ -9,6 +9,7 @@ import (
 	"winc/internal/catalog"
 	"winc/internal/download"
 	"winc/internal/engine"
+	"winc/internal/platform"
 	"winc/internal/ui"
 )
 
@@ -44,12 +45,14 @@ func cmdDownload(args []string) int {
 			autoYes = true
 		case "--eval":
 			evalOnly = true
+		case "--force":
+			forceTooBig = true
 		default:
 			pos = append(pos, a)
 		}
 	}
 	if len(pos) == 0 {
-		ui.Err("usage: winc -d <alias> [-y] [--eval]   or   winc -d <repo> <file>")
+		ui.Err("usage: winc -d <alias> [-y] [--eval] [--force]   or   winc -d <repo> <file>")
 		return 1
 	}
 	cfg := loadConfig()
@@ -84,6 +87,11 @@ func cmdDownload(args []string) int {
 			mtpTip(cat, m)
 		}
 		return 0
+	}
+	// Before the bytes: a 35 GB model a 24 GB Mac can't hold used to download
+	// without a word (and then fail at launch). Unknown sizes proceed.
+	if m != nil && !tooBigDownloadOK(platform.DetectHardwareCached(), m) {
+		return 1
 	}
 	ui.Good("Downloading %s", localName)
 	ui.Say("  from %s", repo)

@@ -3,6 +3,49 @@
 All notable changes to winc.cpp, newest first. Each release is a single
 `vX.Y.Z: description` commit; tagged releases ship binaries via CI.
 
+## 1.51.0-jobdar.1 — 2026-12-09 (winc-jobdar branch)
+
+**Merge of master v1.51.0 (the too-big-for-this-machine check).** Conflicts:
+`version.go`, `CHANGELOG.md`, and three spots where both sides added a flag —
+`serve.go` and `download.go` keep both `--eval` and `--force`, and the README's
+`winc -d` row lists both. For the eval profile:
+- `winc -d <model> --eval` and `serve --eval` are checked like everything else
+  (`serve --eval` through the guard inside `startLlamaFitting`). The eval
+  models are 1.3–3.1 GB, so the check can only fire on a machine whose GPU
+  memory + RAM (or RAM alone) is smaller than that — one that couldn't run them
+  anyway. Jobdar Desktop's non-interactive `winc -d --eval` would then exit 1
+  with the reason instead of downloading.
+- `--force` works with `--eval` too.
+`eval.go` is untouched.
+
+## v1.51.0 — 2026-12-09
+
+### Added
+- **Too-big-for-this-machine check.** `winc -d` used to fetch any catalogue
+  model without a word — a 24 GB Mac would download all 35 GB of `qwen4-35b-q4`
+  — and a launch of a model the machine can't hold did worse than fail: every
+  context rung failed, so `startLlamaFitting` blamed the *backend*, deleted the
+  engine and fetched the next one (metal → cpu, cuda → vulkan → cpu). Now
+  `platform.Hardware.HoldMB()` says how much model the machine can hold at all:
+  GPU memory + RAM on a discrete GPU (winc parks experts/layers in RAM), 3/4 of
+  unified memory on Apple Silicon (macOS's cap on the GPU's share), RAM without
+  a GPU — with no OS headroom subtracted, so only clearly impossible loads are
+  stopped. Past it, `winc -d` warns and asks (default No; non-interactive runs
+  are refused, and `-y` doesn't answer it), and `winc -s` (single, team, cli),
+  `serve` and `restart` refuse before any engine work with a one-line reason.
+  `--force` skips both. Catalogue sizes are read as decimal GB (as HF lists
+  them), so they compare like for like with file sizes. Unknown sizes and
+  undetected memory are never judged; `--multi` (on-demand loads) isn't
+  checked. A test pins that winc never *recommends* a model its own check would
+  refuse (Macs 8–128 GB, CPU-only, and 4–48 GB cards × 8–128 GB RAM).
+  VERIFIED on this PC with the real binary in a scratch home: a 60 GB catalogue
+  entry → `winc -d` refused (exit 1, also with `-y`), `--force` proceeds to the
+  download; a 60 GB sparse model file → `serve`, `-s cli`, `-s claude --team` and
+  `restart` each refused with one message, exit 1, no engine folder created, and
+  the refused model did not become the default (the check runs before the
+  projector heal and the last-used update); the real Qwen 4 file on this PC's
+  detected 16 GB + 32 GB is not refused.
+
 ## 1.50.1-jobdar.1 — 2026-12-09 (winc-jobdar branch)
 
 **Merge of master v1.50.1 (ngram speculation on Metal; Mac-accurate notes for

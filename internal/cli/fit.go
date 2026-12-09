@@ -289,6 +289,9 @@ func startLlamaFitting(cfg *config.Config, hw platform.Hardware, modelPath strin
 	if w := engine.SlowKVTypeWarning(cfg.Performance.CacheType); w != "" {
 		ui.Warn("%s", w) // explicit values run as written; the trap is otherwise silent
 	}
+	if tooBigLaunch(hw, modelPath) {
+		return nil, 0 // guard for any caller; serve / -s / team check first, for a clean exit
+	}
 	exclude := map[string]bool{}
 	unknownCleared := false
 	for {

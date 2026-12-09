@@ -32,6 +32,8 @@ func cmdServe(args []string) int {
 			multi = true
 		case a == "--eval":
 			eval = true
+		case a == "--force": // launch even a model too big for this machine
+			forceTooBig = true
 		case a == "--journal" || a == "--journal=on":
 			journalFlag = "on"
 		case a == "--journal=off" || a == "--no-journal":
@@ -87,9 +89,12 @@ func cmdServe(args []string) int {
 		reportMissingModel(alias, model)
 		return 1
 	}
-	ensureVisionFor(cfg, cat, alias) // heal a missing projector before launch
 	hw := platform.DetectHardwareCached()
-	ensureGPUSpeeds(cfg, cat, &hw) // multi-GPU bandwidth weights, measured once per machine
+	if tooBigLaunch(hw, modelPath) {
+		return 1 // before healing a projector for a model that can't load here
+	}
+	ensureVisionFor(cfg, cat, alias) // heal a missing projector before launch
+	ensureGPUSpeeds(cfg, cat, &hw)   // multi-GPU bandwidth weights, measured once per machine
 
 	port := cfg.General.Port
 	serverURL := fmt.Sprintf("http://%s:%d", cfg.General.Host, port)
