@@ -429,8 +429,11 @@ func mtpHeadFor(modelPath string) string {
 // scattered-edit tasks across Qwen3.5-4B/9B and gemma-4-26B-A4B (MoE), with NO
 // measurable cost on fresh generation -- and it composes: draft-mtp,ngram-simple
 // on the 26B-A4B beat both baseline (+39% fresh) and either type alone.
-// Metal is excluded pending its own measurement leg (precedent: v1.27.0
-// measured every draft-model mechanism a loss there).
+// Metal included since v1.50.1: MEASURED there too (M4 Pro 24 GB, b11960,
+// ornith-9b, temp 0): 2.8x on file re-emission (36.0 -> 102.4 tok/s, 55%
+// acceptance), flat on fresh generation (36.1 -> 36.3), identical output. The
+// draft-MODEL mechanisms (MTP, DFlash) stay off on Metal, so there ngram runs
+// alone -- exactly the measured configuration.
 func SpecArgs(cfg *config.Config, hw platform.Hardware, modelPath, serverBin string, includeMTP bool) []string {
 	var args []string
 	if includeMTP {
@@ -454,13 +457,10 @@ func SpecArgs(cfg *config.Config, hw platform.Hardware, modelPath, serverBin str
 }
 
 // ngramActive reports whether the ngram-simple drafter should engage: config
-// permits, the backend isn't Metal (unmeasured there), and the engine knows the
-// type ("" serverBin skips the probe).
+// permits and the engine knows the type ("" serverBin skips the probe). Every
+// backend, Metal included (measured win there -- see SpecArgs).
 func ngramActive(cfg *config.Config, serverBin string) bool {
 	if strings.EqualFold(strings.TrimSpace(cfg.Performance.Ngram), "off") {
-		return false
-	}
-	if CurrentBackend() == "metal" {
 		return false
 	}
 	return serverBin == "" || serverSupportsNgram(serverBin)
@@ -519,7 +519,7 @@ const dflashDraftMax = 6
 // DFlashArgs returns the DFlash speculative-decoding flags, or nil when no
 // DFlash head sits next to the model, config disables it, MTP already engages
 // (both mechanisms need --spec-draft-model -- MTP keeps priority), the backend
-// is Metal (unmeasured there, same gate as MTP/ngram), or the engine doesn't
+// is Metal (unmeasured there, same gate as MTP), or the engine doesn't
 // know the type. Heads are small per-model GGUFs downloaded by the catalog
 // flow and paired by filename, exactly like Gemma's external MTP heads.
 func DFlashArgs(cfg *config.Config, hw platform.Hardware, modelPath, serverBin string) []string {

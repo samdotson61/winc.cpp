@@ -3,6 +3,29 @@
 All notable changes to winc.cpp, newest first. Each release is a single
 `vX.Y.Z: description` commit; tagged releases ship binaries via CI.
 
+## v1.50.1 — 2026-12-09
+
+Acting on the Mac results of 2026-10-29 (M4 Pro 24 GB, engine b11960), which sat
+unapplied until the v1.50 Mac handoff turned them up.
+
+### Changed
+- **ngram speculation now runs on Metal too.** It was default-on everywhere except
+  Metal, pending a Metal measurement. MEASURED there (ornith-9b, llama-server,
+  16K window, temp 0, thinking off): **2.8× on file re-emission** (36.0 → 102.4
+  tok/s, 55% draft acceptance, mean accepted run 27.6 tokens) and **flat on fresh
+  generation** (36.1 → 36.3), output identical. The draft-*model* mechanisms (MTP,
+  DFlash) stay off on Metal, so a Metal launch gets `--spec-type ngram-simple`
+  alone — exactly the measured configuration. `ngram = "off"` opts out as before.
+
+### Fixed (catalogue notes — live for every install on push)
+- **`swift-1.5-27b`** no longer calls its Q3_K_M rung the one "for 24 GB Macs":
+  Q3_K is a slow Metal kernel — MEASURED 8.4 tok/s on the 24 GB M4 Pro, resident
+  at a 262K window. The note now says so and points 24 GB Macs at the MoE rungs
+  (qwen3.6-35b ~58 tok/s, lfm2.5-24b-a2b ~95). It stays the 16 GB GPU rung.
+- **`qwen4-35b-q4`** says Macs need **64 GB** (unified memory holds the whole
+  35 GB file and macOS lets the GPU use about 3/4 of it; 48 GB is borderline), and
+  carries the 5070 Ti measurement. The README's Qwen 4 paragraph says the same.
+
 ## v1.50.0 — 2026-12-09
 
 ### Added

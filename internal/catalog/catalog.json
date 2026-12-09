@@ -301,7 +301,7 @@
    "size": "13.4 GB",
    "repo": "ukisai/Swift-1.5-Qwen3.8-27B-GGUF",
    "file": "Swift-1.5-Qwen3.8-27B-Q3_K_M.gguf",
-   "note": "UkisAI's Sep 16 2026 reasoning-efficient post-train of Qwen3.8-27B (RL + on-policy distillation; same qwen35 arch, tokenizer, 262K ctx, vision; MTP head baked into every quant, nextn_predict_layers=1 - winc detects it). Published vs the base under one protocol: 58.5% fewer thinking tokens (median, GPQA-Diamond) at 88.6 vs 88.3, LiveCodeBench v6 81.7 vs 76.8, Terminal-Bench 2.1 72.1 vs 69.2; math a touch lower (AIME 2026 96.0 vs 98.7). Swift Open License v1.0: free incl. commercial use up to US$1M gross annual revenue, enterprise licence above; the Qwen parts stay Apache 2.0. UkisAI's own plain llama.cpp K-quants (no Unsloth Dynamic set), so each rung is ~1 GB larger than the base's UD file. NOT yet measured on winc's coding set; qwen3.6-35b keeps the tier default. Q3_K_M rung for 16 GB GPUs / 24 GB Macs (the Q4 at 17.4 GB does not fit 16 GB)",
+   "note": "UkisAI's Sep 16 2026 reasoning-efficient post-train of Qwen3.8-27B (RL + on-policy distillation; same qwen35 arch, tokenizer, 262K ctx, vision; MTP head baked into every quant, nextn_predict_layers=1 - winc detects it). Published vs the base under one protocol: 58.5% fewer thinking tokens (median, GPQA-Diamond) at 88.6 vs 88.3, LiveCodeBench v6 81.7 vs 76.8, Terminal-Bench 2.1 72.1 vs 69.2; math a touch lower (AIME 2026 96.0 vs 98.7). Swift Open License v1.0: free incl. commercial use up to US$1M gross annual revenue, enterprise licence above; the Qwen parts stay Apache 2.0. UkisAI's own plain llama.cpp K-quants (no Unsloth Dynamic set), so each rung is ~1 GB larger than the base's UD file. NOT yet measured on winc's coding set; qwen3.6-35b keeps the tier default. Q3_K_M rung for 16 GB GPUs (the Q4 at 17.4 GB does not fit 16 GB). Not a Mac pick: Q3_K runs a slow Metal kernel - MEASURED 8.4 tok/s on a 24 GB M4 Pro (b11960, resident, 262K window); on a 24 GB Mac the MoE rungs are the fast ones (qwen3.6-35b ~58 tok/s, lfm2.5-24b-a2b ~95)",
    "mmproj_repo": "ukisai/Swift-1.5-Qwen3.8-27B-GGUF",
    "mmproj_file": "mmproj-Swift-1.5-Qwen3.8-27B-F16.gguf",
    "mmproj_save": "Swift-1.5-Qwen3.8-27B-mmproj.gguf"
@@ -493,7 +493,7 @@
    "file": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
    "min_engine": 12969,
    "mtp_baked": true,
-   "note": "Alibaba's first open Qwen 4 (Dec 2026): qwen4exp MoE, ~3B active, 1M ctx, text+image+video in, Apache 2.0. Ships in 2 parts - winc joins them into one file. Needs engine b12969+ (winc update). 35 GB: on 16-24 GB GPUs winc keeps experts in RAM, so VRAM + RAM must total ~48 GB+",
+   "note": "Alibaba's first open Qwen 4 (Dec 2026): qwen4exp MoE, ~3B active, 1M ctx, text+image+video in, Apache 2.0. Ships in 2 parts - winc joins them into one file. Needs engine b12969+ (winc update). 35 GB: on 16-24 GB GPUs winc keeps most experts in RAM, so VRAM + RAM must total ~48 GB+ (MEASURED on a 16 GB 5070 Ti + 32 GB RAM: 262K window, ~69 tok/s fresh, ~65 at 36K depth; llama-server holds ~22 GB of RAM, so it runs without team workers there). Macs need 64 GB: unified memory holds the whole file and macOS gives the GPU only about 3/4 of it, so a 48 GB Mac is borderline and smaller Macs cannot run it",
    "mmproj_repo": "unsloth/Qwen4-35B-A3B-GGUF",
    "mmproj_file": "mmproj-F16.gguf",
    "mmproj_save": "Qwen4-35B-A3B-mmproj.gguf"

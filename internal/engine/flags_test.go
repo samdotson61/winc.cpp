@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"winc/internal/config"
+	"winc/internal/paths"
 	"winc/internal/platform"
 )
 
@@ -853,5 +854,32 @@ func TestContextLadderHonorsSubFloorPin(t *testing.T) {
 	got := ContextLadder(49152)
 	if got[0] != 49152 || got[len(got)-1] != 16384 {
 		t.Errorf("ContextLadder(49152) = %v, want 49152..16384", got)
+	}
+}
+
+// On Metal the draft-MODEL mechanisms stay off (MTP measured a loss, DFlash
+// unmeasured) but model-free ngram engages: MEASURED on an M4 Pro (b11960,
+// ornith-9b) 2.8x on file re-emission and flat on fresh output. So an MTP model
+// on Metal launches with ngram-simple alone -- the measured configuration.
+func TestNgramActiveOnMetal(t *testing.T) {
+	t.Setenv("WINC_HOME", t.TempDir())
+	if err := os.MkdirAll(paths.BinDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeBackend("metal")
+	if CurrentBackend() != "metal" {
+		t.Fatal("test setup: backend marker not read back")
+	}
+	cfg := config.Defaults() // mtp=auto, ngram=auto
+	if !ngramActive(&cfg, "") {
+		t.Error("ngram must engage on Metal")
+	}
+	got := strings.Join(SpecArgs(&cfg, platform.Hardware{}, "x-MTP.gguf", "", true), " ")
+	if got != "--spec-type ngram-simple" {
+		t.Errorf("Metal: MTP stays off, ngram alone; got %q", got)
+	}
+	cfg.Performance.Ngram = "off"
+	if a := SpecArgs(&cfg, platform.Hardware{}, "x-MTP.gguf", "", true); a != nil {
+		t.Errorf("ngram=off on Metal must yield nothing, got %v", a)
 	}
 }

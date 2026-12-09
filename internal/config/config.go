@@ -101,7 +101,7 @@ type Performance struct {
 	CpuMoe          string   `toml:"cpu_moe"`           // auto | on | off | <layer count>
 	DraftModel      string   `toml:"draft_model"`       // filename of a small draft model (speculative decoding)
 	Mtp             string   `toml:"mtp"`               // auto | off  (Multi-Token Prediction for *-MTP models)
-	Ngram           string   `toml:"ngram"`             // auto | off  (model-free ngram-simple speculative decoding; non-Metal)
+	Ngram           string   `toml:"ngram"`             // auto | off  (model-free ngram-simple speculative decoding; every backend)
 	Dflash          string   `toml:"dflash"`            // auto | off  (DFlash draft-head speculation for models with a downloaded head; non-Metal)
 	Vision          string   `toml:"vision"`            // auto | off  (load the mmproj vision projector when downloaded -> image input works)
 	MtpDraftMax     int      `toml:"mtp_draft_max"`     // --spec-draft-n-max for MTP (default 2)
@@ -239,7 +239,7 @@ draft_model = ""             # e.g. "Qwen3.5-0.8B-Q4_K_M.gguf"; blank = off
 # variants (e.g. qwen3.6-35b-mtp). Auto-enabled when an MTP GGUF is loaded AND the
 # engine supports it; harmlessly skipped otherwise. ~1.4-2.2x on dense, ~1.2x on MoE.
 mtp = "auto"                 # "auto" (on for MTP models) | "off".  On engines before b11960 a loaded image projector turns MTP off - see vision below
-ngram = "auto"               # "auto" | "off" - model-free ngram speculation: big decode win when output repeats prompt content (file edits); no VRAM cost; non-Metal
+ngram = "auto"               # "auto" | "off" - model-free ngram speculation: big decode win when output repeats prompt content (file edits); no VRAM cost; every backend incl. Metal
 dflash = "auto"              # "auto" | "off" - DFlash draft-head speculation when a head GGUF sits next to the model (winc offers the download); non-Metal
 vision = "auto"              # "auto" | "off" - load the mmproj vision projector when downloaded (winc offers it); image input in Claude Code works only with it.
                              # A loaded projector turns DFlash off, and MTP off on engines before b11960 (those drafts can't process image batches): set "off" to keep MTP there (no image input then)
