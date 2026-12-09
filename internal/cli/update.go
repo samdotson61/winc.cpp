@@ -137,7 +137,23 @@ func cmdUpdate(args []string) int {
 	} else {
 		reconcileConfig(hw)
 	}
-	refreshEngine(hw, yes)
+	// The engine refresh runs in the just-installed binary too: the download
+	// names live in the code, and upstream renames them (cuda-13.4 -> 13.5 by
+	// b13099). Run in-process, the OLD code asked for the old name, 404'd, and
+	// fell SILENTLY to the cuda-12.4 build -- then reported "up to date" on the
+	// next update, since the tag matched. Fallback: the in-process refresh.
+	if exe, err := os.Executable(); err == nil {
+		eargs := []string{"refresh-engine"}
+		if yes {
+			eargs = append(eargs, "-y")
+		}
+		if rerr := execInherit(exe, eargs...).Run(); rerr != nil {
+			ui.Warn("engine refresh (new binary) failed: %v - running the in-process one", rerr)
+			refreshEngine(hw, yes)
+		}
+	} else {
+		refreshEngine(hw, yes)
+	}
 	// PATH reconcile: older installs recorded PATH only for bash/zsh -- fish-first
 	// distros (CachyOS) never saw it, and a moved folder breaks the recorded entry
 	// anyway. If the LIVE environment can't reach winc, re-apply for every
@@ -481,5 +497,19 @@ func rebuildFromSource() {
 // sections). `winc update` runs it through the freshly installed binary.
 func cmdReconcile() int {
 	reconcileConfig(platform.DetectHardwareCached())
+	return 0
+}
+
+// cmdRefreshEngine is the hidden `winc refresh-engine [-y]` that `winc update`
+// execs in the just-installed binary, so engine download names (which upstream
+// renames) always come from the new code. Same behaviour as the in-process step.
+func cmdRefreshEngine(args []string) int {
+	yes := false
+	for _, a := range args {
+		if a == "-y" || a == "--yes" {
+			yes = true
+		}
+	}
+	refreshEngine(platform.DetectHardware(), yes) // fresh probe, as the in-process step had
 	return 0
 }

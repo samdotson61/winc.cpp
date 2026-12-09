@@ -232,11 +232,14 @@ func TestCustomModelMerge(t *testing.T) {
 // (same files, verified on the Q3_K_M / Q4_K_M headers) and Ornith-1.5. Both
 // baked-MTP tests derive their expectations from this one list.
 func bakedMTPLine(alias string) bool {
-	return strings.HasPrefix(alias, "qwen3.8-27b") || strings.HasPrefix(alias, "swift-1.5-27b") || strings.HasPrefix(alias, "ornith-1.5-")
+	return strings.HasPrefix(alias, "qwen3.8-27b") || strings.HasPrefix(alias, "swift-1.5-27b") || strings.HasPrefix(alias, "ornith-1.5-") ||
+		strings.HasPrefix(alias, "qwen4-")
 }
 
-// Qwen3.8, Swift 1.5 and Ornith-1.5 bake the MTP head into every standard quant (GGUF metadata
-// nextn_predict_layers=1, verified on the UD-Q3_K_XL / UD-Q4_K_M files) -- so
+// Qwen3.8, Swift 1.5, Ornith-1.5 and Qwen 4 bake the MTP head into every standard quant (GGUF
+// metadata nextn_predict_layers=1, verified on the UD-Q3_K_XL / UD-Q4_K_M files; Qwen 4's
+// UD-Q4_K_M carries the nextn.* tensors in blk.40, so Unsloth's separate MTP/ heads are
+// redundant for it) -- so
 // unlike the Qwen3.5/3.6 lines there is NO separate "-MTP" variant, no `mtp`
 // cross-link, and the local filename must NOT carry an MTP tag (detection is
 // metadata-first at launch). Guards a future contributor from "fixing" it back
@@ -260,8 +263,8 @@ func TestBakedMTPEntries(t *testing.T) {
 			t.Errorf("%s: projector must use the family-prefix save name, got %q", m.Alias, m.MmprojSave)
 		}
 	}
-	if n < 9 {
-		t.Errorf("expected at least 9 baked-MTP rungs (qwen3.8 + swift-1.5 + ornith-1.5), found %d", n)
+	if n < 10 {
+		t.Errorf("expected at least 10 baked-MTP rungs (qwen3.8 + swift-1.5 + ornith-1.5 + qwen4), found %d", n)
 	}
 }
 
@@ -337,5 +340,66 @@ func TestHasMTPCoversEveryMTPSurface(t *testing.T) {
 	}
 	if !strings.Contains(MTPVisionWarning, "NO VISION") || !strings.Contains(MTPVisionBadge, "no vision") {
 		t.Fatalf("the warning text must lead with the trap: %q / %q", MTPVisionWarning, MTPVisionBadge)
+	}
+}
+
+// A split entry downloads as ONE joined file named <stem>.gguf, so that must
+// be its LocalFile() -- otherwise every launch/ls/remove lookup would look for
+// the part-1 path and miss the joined file.
+func TestSplitEntriesLocalFileIsJoinedName(t *testing.T) {
+	n := 0
+	for _, m := range Load(nil).Models {
+		base := m.File[strings.LastIndex(m.File, "/")+1:]
+		sm := splitPart1.FindStringSubmatch(base)
+		if sm == nil {
+			continue
+		}
+		n++
+		if want := sm[1] + ".gguf"; m.LocalFile() != want {
+			t.Errorf("%s: split entry's local file must be the joined %q, is %q", m.Alias, want, m.LocalFile())
+		}
+	}
+	if n == 0 {
+		t.Error("expected at least one split entry (qwen4-35b-q4)")
+	}
+}
+
+// Qwen 4 needs the b12969+ engine (the "model: qwen4" merge), carries its MTP
+// layer inside the model file (blk.40 nextn.* -- no separate head download),
+// pairs its projector by family prefix, and resolves from its on-disk name
+// (launch paths hold a path, not an alias).
+func TestQwen4Entry(t *testing.T) {
+	c := Load(nil)
+	m := c.Find("qwen4-35b-q4")
+	if m == nil {
+		t.Fatal("qwen4-35b-q4 missing")
+	}
+	if m.MinEngine != 12969 {
+		t.Errorf("min_engine = %d, want 12969", m.MinEngine)
+	}
+	if !m.MtpBaked || m.MtpHead != "" {
+		t.Errorf("Qwen 4's MTP layer is baked into the model file: mtp_baked=%v mtp_head=%q", m.MtpBaked, m.MtpHead)
+	}
+	if !strings.HasPrefix(m.LocalFile(), strings.TrimSuffix(m.MmprojSave, "-mmproj.gguf")+"-") {
+		t.Errorf("projector %q does not pair with %q", m.MmprojSave, m.LocalFile())
+	}
+	if got := c.FindByFile("qwen4-35b-a3b-ud-q4_k_m.gguf"); got == nil || got.Alias != m.Alias {
+		t.Errorf("FindByFile (case-insensitive) = %v", got)
+	}
+	if c.FindByFile("not-a-model.gguf") != nil {
+		t.Error("FindByFile must miss unknown files")
+	}
+}
+
+// A [[custom_models]] split entry has no save name: its local name is still
+// the joined <stem>.gguf the download produces, never the part-1 path.
+func TestCustomSplitModelLocalFile(t *testing.T) {
+	m := Model{Alias: "x", File: "q/Tiny-4B-Q4_K_M-00001-of-00002.gguf"}
+	if got := m.LocalFile(); got != "Tiny-4B-Q4_K_M.gguf" {
+		t.Errorf("LocalFile = %q, want Tiny-4B-Q4_K_M.gguf", got)
+	}
+	plain := Model{Alias: "y", File: "Qwen3.5-4B-Q4_K_M.gguf"}
+	if got := plain.LocalFile(); got != "Qwen3.5-4B-Q4_K_M.gguf" {
+		t.Errorf("plain LocalFile = %q", got)
 	}
 }

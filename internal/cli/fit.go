@@ -97,9 +97,11 @@ func tryContextOnce(cfg *config.Config, hw platform.Hardware, modelPath, serverB
 
 func tryContextAttempt(cfg *config.Config, hw platform.Hardware, modelPath, serverBin string, port int, serverURL, logPath string, ctx int, noMTP, lastResort, gated bool) *server.Proc {
 	// The expected RESIDENT weight set: the whole model, minus any FFN blocks
-	// the spill placement deliberately parks in RAM.
+	// the spill placement deliberately parks in RAM, and minus a per-layer
+	// input-embedding table, which the engine always keeps in host memory.
 	residentMB := engine.FileMB(modelPath) - engine.FFNSpillMB(modelPath, cfg.Performance.FFNSpill) -
-		engine.MoEPackSpillMB(cfg, hw, modelPath, engine.FileMB(modelPath), ctx) // packed MoE: CPU-side experts aren't expected resident
+		engine.MoEPackSpillMB(cfg, hw, modelPath, engine.FileMB(modelPath), ctx) - // packed MoE: CPU-side experts aren't expected resident
+		engine.HostInputMB(modelPath)
 	waitVRAMFree(residentMB+2048, 20*time.Second)
 	// The gate covers exactly the loads where winc pins -ngl 99 because the model
 	// SHOULD fit: those are the ones the driver can silently satisfy from shared
@@ -259,6 +261,25 @@ func placementNote(placement, modelPath string) string {
 	return ""
 }
 
+// engineTooOldFor refuses a launch when the catalogue says the model needs a
+// newer llama.cpp than bin (min_engine). Refusing beats loading: Qwen 4 shares
+// the qwen4exp architecture with Qwen3.8-Flash-Next, so a pre-b12969 engine
+// loads the file and then answers with the wrong graph and vocabulary -- the
+// silent-engine failure that reads as "the model is bad".
+func engineTooOldFor(cfg *config.Config, bin, modelPath string) bool {
+	m := catalog.Load(cfg.CustomModels).FindByFile(filepath.Base(modelPath))
+	if m == nil {
+		return false
+	}
+	have, old := engine.EngineTooOld(bin, m.MinEngine)
+	if !old {
+		return false
+	}
+	ui.Err("%s needs llama.cpp build b%d or newer - the installed engine is b%d", m.Alias, m.MinEngine, have)
+	ui.Say("  run 'winc update' to fetch the latest engine, then launch again")
+	return true
+}
+
 // startLlamaFitting ensures a *working* engine backend and launches it. If the
 // installed backend won't run here (e.g. a CUDA build whose PTX the driver is too
 // old for), it silently falls back to the next backend (cuda -> vulkan -> cpu),
@@ -274,6 +295,9 @@ func startLlamaFitting(cfg *config.Config, hw platform.Hardware, modelPath strin
 		bin, backend, err := engine.AcquireLlamaExcluding(hw, exclude)
 		if err != nil {
 			ui.Err("could not get a working llama.cpp backend: %v", err)
+			return nil, 0
+		}
+		if engineTooOldFor(cfg, bin, modelPath) {
 			return nil, 0
 		}
 		ui.Info("loading model + waiting for server (%s)...", backendLabel(backend))

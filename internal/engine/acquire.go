@@ -39,6 +39,7 @@ func ClearBinEngine() {
 		}
 	}
 	_ = os.Remove(backendMarker())
+	removeStrayGoSource(paths.BinDir()) // a pre-v1.50 extraction of llama-swap v280+ left its changelog package here
 }
 
 // AcquireLlama ensures a llama-server exists in bin/, downloading the best

@@ -49,7 +49,7 @@ func cmdSetup() int {
 		if !ui.Interactive() {
 			ui.Say("  recommended model for tier '%s': %s (%s) - not downloading from a non-interactive run; use:  winc -d %s", tier, def.Alias, def.Size, def.Alias)
 		} else if ui.Confirm(fmt.Sprintf("Download recommended model %s (%s) for tier '%s'?", def.Alias, def.Size, tier), true) {
-			if _, err := download.HFDownload(def.Repo, def.File, modelsDir(cfg), cfg.HuggingFace.Token); err != nil {
+			if _, err := download.HFDownloadAs(def.Repo, def.File, modelsDir(cfg), def.LocalFile(), cfg.HuggingFace.Token); err != nil {
 				ui.Warn("model download failed: %v", err)
 			} else {
 				ui.Good("downloaded %s", def.Alias)

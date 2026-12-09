@@ -32,6 +32,21 @@ func HFDownloadAs(repo, file, destDir, saveAs, token string) (string, error) {
 	if saveAs == "" {
 		saveAs = filepath.Base(file)
 	}
+	if parts := SplitParts(file); parts != nil {
+		// A split GGUF downloads part by part and lands as ONE merged file;
+		// a raw `winc -d <repo> <part-1>` saves under the stem's name.
+		return hfDownloadSplit(repo, parts, destDir, mergedName(filepath.Base(saveAs)), token)
+	}
+	return hfDownloadOne(repo, file, destDir, saveAs, token)
+}
+
+// hfDownloadOne is HFDownloadAs for a single file (a whole model, a head, a
+// projector, or one part of a split GGUF): idempotent, resumable, GGUF-header
+// checked and sha256-verified against HF's published git-lfs digest.
+func hfDownloadOne(repo, file, destDir, saveAs, token string) (string, error) {
+	if err := os.MkdirAll(destDir, 0o755); err != nil {
+		return "", err
+	}
 	dest := filepath.Join(destDir, filepath.Base(saveAs))
 	if fi, err := os.Stat(dest); err == nil && fi.Size() > 0 {
 		return dest, nil

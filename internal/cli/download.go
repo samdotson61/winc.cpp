@@ -12,6 +12,23 @@ import (
 	"winc/internal/ui"
 )
 
+// Split GGUFs (big quants HF ships in parts) are joined with the engine's own
+// llama-gguf-split; the download package can't import the engine (the engine
+// imports it), so the merger is wired in here for every download path.
+func init() { download.MergeSplit = engine.MergeSplitGGUF }
+
+// warnEngineTooOld tells the user, at download time, that the installed
+// engine predates the build the model needs -- launch refuses it later
+// (startLlamaFitting), and a 35 GB download deserves the warning first.
+func warnEngineTooOld(m *catalog.Model) {
+	if m == nil {
+		return
+	}
+	if have, old := engine.InstalledEngineTooOld(m.MinEngine); old {
+		ui.Warn("%s needs llama.cpp build b%d or newer - this engine is b%d; run 'winc update' before launching it", m.Alias, m.MinEngine, have)
+	}
+}
+
 func cmdDownload(args []string) int {
 	autoYes := false
 	// --eval: fetch only what `winc serve --eval` loads -- the model itself. Its
@@ -59,6 +76,7 @@ func cmdDownload(args []string) int {
 	target := filepath.Join(md, localName)
 	if fileExists(target) {
 		ui.Good("already downloaded: %s", localName)
+		warnEngineTooOld(m)
 		if !evalOnly {
 			offerMTPHead(cfg, m, autoYes)
 			offerDFlashHead(cfg, m, autoYes)
@@ -75,6 +93,7 @@ func cmdDownload(args []string) int {
 		return 1
 	}
 	ui.Good("done: %s", localName)
+	warnEngineTooOld(m)
 	if engine.IsMTPFile(target) {
 		ui.Good("MTP variant - winc turns on --spec-type draft-mtp automatically at launch")
 		warnMTPVisionTrap()

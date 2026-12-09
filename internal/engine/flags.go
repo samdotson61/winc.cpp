@@ -144,9 +144,11 @@ func MoEPackPlan(cfg *config.Config, hw platform.Hardware, modelPath string, mod
 		return 0, 0, false
 	}
 	// Resident base = everything --cpu-moe keeps on the GPU anyway: attention,
-	// shared experts, embeddings, output. KV is sized for the ALREADY-DECIDED
-	// window (the offloaded-experts context path), so packing can't shrink it.
-	baseMB := modelMB - expTotalMB
+	// shared experts, embeddings, output -- minus a per-layer input-embedding
+	// table, which llama.cpp keeps in host memory (HostInputMB; 11 GB on Qwen 4).
+	// KV is sized for the ALREADY-DECIDED window (the offloaded-experts context
+	// path), so packing can't shrink it.
+	baseMB := modelMB - expTotalMB - HostInputMB(modelPath)
 	kvMB := 0
 	if f := kvCtxFactor(EffectiveCacheType(cfg, hw, modelPath, modelMB, true), cfg.Performance.FlashAttn); f > 0 {
 		kvMB = (ctx + f - 1) / f
