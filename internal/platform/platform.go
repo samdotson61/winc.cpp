@@ -5,6 +5,7 @@ package platform
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -73,6 +74,49 @@ func (h Hardware) MemoryBudgetMB() int {
 		return 8192 // CPU-only: cap so we don't recommend huge, slow models
 	}
 	return h.RAMMB
+}
+
+// HoldMB is the most model weight this machine can hold AT ALL, in MiB -- the
+// line past which a load can't succeed (or only thrashes the disk), as opposed
+// to MemoryBudgetMB's "runs well" sizing. 0 = unknown (RAM not detected): never
+// judged.
+//
+//   - GPU with dedicated VRAM: VRAM + RAM. winc parks MoE experts, FFN blocks
+//     or whole layers in RAM, so both count (a 35 GB MoE runs on 16 GB VRAM +
+//     32 GB RAM, measured).
+//   - Apple unified memory: 3/4 of RAM. macOS caps the GPU's share of unified
+//     memory (about 2/3 up to 32 GB, 3/4 above); 3/4 everywhere keeps the line
+//     on the permissive side. Past it the Metal load fails.
+//   - CPU-only (or an integrated GPU with no dedicated VRAM): RAM.
+//
+// No OS headroom is subtracted: this flags models that clearly can't run, never
+// ones that would merely be slow.
+func (h Hardware) HoldMB() int {
+	if h.RAMMB <= 0 {
+		return 0
+	}
+	if h.Unified {
+		return h.RAMMB * 3 / 4
+	}
+	if h.GPUVendor != "" && h.GPUVendor != "none" && h.VRAMMB > 0 {
+		return h.VRAMMB + h.RAMMB
+	}
+	return h.RAMMB
+}
+
+// HoldWhy says, in plain words, what HoldMB was made of ("" when unknown).
+func (h Hardware) HoldWhy() string {
+	gb := func(mb int) string { return fmt.Sprintf("%.0f GB", float64(mb)/1024) }
+	switch {
+	case h.RAMMB <= 0:
+		return ""
+	case h.Unified:
+		return gb(h.RAMMB) + " unified memory, of which macOS lets the GPU use about 3/4"
+	case h.GPUVendor != "" && h.GPUVendor != "none" && h.VRAMMB > 0:
+		return gb(h.VRAMMB) + " GPU memory + " + gb(h.RAMMB) + " RAM"
+	default:
+		return gb(h.RAMMB) + " RAM, no GPU memory"
+	}
 }
 
 // AssetSpec identifies the prebuilt archive(s) to fetch for an engine backend.

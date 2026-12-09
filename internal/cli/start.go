@@ -43,6 +43,8 @@ func cmdStart(args []string) int {
 			team = true
 		case a == "--noteam":
 			noteam = true
+		case a == "--force": // launch even a model too big for this machine
+			forceTooBig = true
 		case a == "--journal" || a == "--journal=on":
 			journalFlag = "on"
 		case a == "--journal=off" || a == "--no-journal":
@@ -95,6 +97,9 @@ func cmdStart(args []string) int {
 			reportMissingModel(alias, model)
 			return 1
 		}
+		if tooBigLaunch(hw, modelPath) {
+			return 1
+		}
 		return runCliChat(cfg, hw, modelPath)
 	}
 
@@ -114,6 +119,11 @@ func cmdStart(args []string) int {
 	modelPath, alias := downloadedPath(cfg, cat, model)
 	if modelPath == "" {
 		reportMissingModel(alias, model)
+		return 1
+	}
+	// Before healing a projector or remembering the model as the new default:
+	// neither should happen for a model that can't load here.
+	if tooBigLaunch(hw, modelPath) {
 		return 1
 	}
 	ensureVisionFor(cfg, cat, alias) // heal a missing projector before launch

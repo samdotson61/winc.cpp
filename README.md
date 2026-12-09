@@ -67,7 +67,7 @@ winc -s claude ornith-9b     # launch Claude Code on it (sandboxed)
 | `winc setup` | First-run wizard: detect -> engine -> model -> Claude Code -> PATH |
 | `winc install [claude] [stable\|latest\|<version>]` | Install Claude Code (alias `winc -i`): the official release binary, SHA256-verified, then its own `claude install`; `winc -s claude` offers this automatically when the agent is missing |
 | `winc ls` | Downloaded models, then the catalogue (tiered, `[installed]` marked) |
-| `winc -d <alias> [-y]` | Download a catalogue model (vision projector downloads automatically for multimodal models; offers the MTP head for Gemma 4 and the DFlash head for Qwen3.5 4B/9B; `-y` auto-accepts) |
+| `winc -d <alias> [-y] [--force]` | Download a catalogue model (vision projector downloads automatically for multimodal models; offers the MTP head for Gemma 4 and the DFlash head for Qwen3.5 4B/9B; `-y` auto-accepts). A model **too big for this machine** (see [below](#too-big-for-this-machine)) is stopped first — a default-No question at the keyboard, a refusal from scripts (`-y` doesn't answer it); `--force` downloads anyway |
 | `winc -d <repo> <file>` | Download any GGUF from HuggingFace |
 | `winc -r <model> [-y]` | Delete a downloaded model |
 | `winc -s` | Start the **last used** agent on the **last used** model (every successful agent start updates the defaults) |
@@ -79,6 +79,7 @@ winc -s claude ornith-9b     # launch Claude Code on it (sandboxed)
 | `winc -s claude <model>` | **Team is the default on a big model**: it orchestrates while a small CPU worker runs all subagents (research fan-out + Explore) |
 | `winc -s ... --noteam` | Disable team mode — run a single model |
 | `winc -s ... --reasoning <mode>` | Override reasoning mode for this launch |
+| `winc serve/-s ... --force` | Launch a model even though it's [too big for this machine](#too-big-for-this-machine) (normally refused before anything loads) |
 | `winc serve [--multi]` | Run the server(s)/router only (point your own client at it) |
 | `winc restart [model]` | Stop the running server (started in **any** terminal) and start it again here — same flags, or a new model |
 | `winc stop` | Stop the running server; only ever touches stamp-verified processes winc itself started |
@@ -319,7 +320,8 @@ b10353 or later and Spark-X2.5 from b10828 or later (`winc update`).
 ~3B-active MoE with a 1M-token window, image + video input and the MTP head baked into the
 file. It needs engine **b12969 or later** (the upstream Qwen 4 support): an older engine
 would load the file and answer with the wrong graph, so winc refuses to launch it there and
-says to run `winc update` (`winc -d` warns at download time). At 35 GB it wants VRAM + RAM
+says to run `winc update` (`winc -d` warns at download time). On a machine that can't hold
+it at all, `winc -d` asks before fetching 35 GB ([below](#too-big-for-this-machine)). At 35 GB it wants VRAM + RAM
 of ~48 GB+: on a 16 GB card winc keeps most experts in RAM. **On a Mac it needs 64 GB**:
 unified memory holds the whole file and macOS gives the GPU only about three-quarters of
 it, so a 48 GB Mac is borderline and smaller Macs can't run it. Measured on a 5070 Ti 16 GB +
@@ -332,6 +334,28 @@ winc downloads both and joins them (see [Diagnostics & integrity](#diagnostics--
 > **Apple Silicon note:** unified memory is shared with the OS and the GPU can only use
 > ~75% of it, so winc budgets ~72% of your RAM when picking a tier — e.g. a 24 GB Mac
 > maps to `mid` (a ~14 GB model that fits), not `large` (a 22 GB model that won't).
+
+### Too big for this machine
+
+The tiers decide what winc *recommends*; you can still download anything in the catalogue.
+What winc won't do silently is fetch or launch a model the machine **can't hold at all**:
+
+| Machine | What can hold the model |
+|---|---|
+| GPU with its own memory | GPU memory **+** system RAM (winc keeps MoE experts or whole layers in RAM when the card is full) |
+| Apple Silicon | **3/4** of unified memory — macOS caps the GPU's share (about 2/3 up to 32 GB, 3/4 above) |
+| No GPU | system RAM |
+
+Past that line, `winc -d` asks before downloading (default No; scripts are refused unless
+`--force`), and `winc -s` / `serve` / `restart` refuse to launch with a one-line reason.
+The launch refusal also protects the engine: a load that fails at every context size makes
+winc conclude the *backend* is broken and swap it (on a Mac, Metal → the slow CPU build).
+Nothing is subtracted for the OS, so the check only stops models that clearly can't run,
+never ones that would merely be slow. Examples: Qwen 4 (35 GB) is refused on a 24 GB Mac
+(~18 GB for the GPU) and runs on a 16 GB card + 32 GB RAM (~47.5 GB). Unknown sizes (custom
+models list `?`) and undetected memory are never judged. `--force` overrides both checks,
+e.g. after raising macOS's GPU memory limit yourself. `--multi` (llama-swap) loads models
+on demand and isn't checked.
 
 Add your own with a `[[custom_models]]` block in `winc.toml`. Tiers that can fit a
 strong MoE coder default to it — a 35B with ~3B active is ~3-5x faster than a dense

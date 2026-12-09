@@ -37,6 +37,9 @@ func startTeam(cfg *config.Config, cat *catalog.Catalog, hw platform.Hardware, a
 		reportMissingModel(mainAlias, mainQuery)
 		return 1
 	}
+	if tooBigLaunch(hw, mainPath) {
+		return 1 // before the worker fitting and any server
+	}
 	ensureVisionFor(cfg, cat, mainAlias) // the HEAD gets its projector; workers run vision off
 	rememberLastUsed(cfg, app, mainAlias)
 
